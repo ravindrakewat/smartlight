@@ -967,7 +967,9 @@
       "poleLabel": "Pole {detail}",
       "brightness": "{percent}% brightness",
       "hint": "Point at or tab to a pole to see its details. Select it to open the pole.",
-      "openHint": "select to open"
+      "openHint": "select to open",
+      "pickHint": "select to control it",
+      "pickIntro": "Select a pole to control that light."
     }
   },
   "Shell": {
@@ -1295,7 +1297,7 @@
     "description": "Switch the whole city, one zone or a single street light.",
     "noAccess": "Only administrators, supervisors and operators can switch lights.",
     "group": {
-      "title": "City or zone"
+      "titleFor": "Switch now: {name}"
     },
     "single": {
       "title": "One street light",
@@ -1303,7 +1305,33 @@
       "placeholder": "e.g. IND-000001",
       "find": "Find",
       "notFound": "No pole matches \"{query}\".",
-      "pick": "Search a pole code to control one light."
+      "pick": "Search a pole code, or select a pole on the street above."
+    },
+    "where": {
+      "title": "Lights by zone",
+      "filter": "Show",
+      "filters": {
+        "all": "All poles",
+        "problems": "Faults and offline",
+        "dark": "Switched off"
+      },
+      "allZones": "All zones",
+      "noPoles": "No poles in this zone yet.",
+      "empty": "No zones yet.",
+      "zonesTitle": "Zones at a glance",
+      "zonesHint": "Choose a zone to see its street and switch it.",
+      "columns": {
+        "zone": "Zone",
+        "poles": "Poles",
+        "on": "On",
+        "dimmed": "Dimmed",
+        "off": "Off",
+        "fault": "Fault",
+        "offline": "Offline",
+        "action": "Action"
+      },
+      "show": "Show street",
+      "showLabel": "Show the street of {zone}"
     }
   }
 }

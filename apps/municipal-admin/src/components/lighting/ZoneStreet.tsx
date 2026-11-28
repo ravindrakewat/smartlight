@@ -39,6 +39,10 @@ export interface ZoneStreetProps {
   isMatch?: (pole: PoleMapItemDto) => boolean;
   compact?: boolean;
   headingLevel?: 'h2' | 'h3';
+  /** Pick mode: poles become buttons that call this instead of opening the pole page. */
+  onPick?: (pole: PoleMapItemDto) => void;
+  /** Pole drawn as chosen in pick mode. */
+  pickedId?: string | null;
 }
 
 /**
@@ -51,6 +55,8 @@ export function ZoneStreet({
   isMatch,
   compact = false,
   headingLevel = 'h2',
+  onPick,
+  pickedId = null,
 }: ZoneStreetProps) {
   const t = useTranslations('Streets');
   const tLight = useTranslations('LightStatus');
@@ -142,39 +148,63 @@ export function ZoneStreet({
               const match = isMatch ? isMatch(pole) : true;
               return (
                 <li key={pole.id} className="relative z-10">
-                  <Link
-                    href={`/poles/${pole.id}`}
-                    aria-label={t('zone.poleLabel', { detail: detail(pole) })}
-                    onMouseEnter={() => setFocused(pole)}
-                    onFocus={() => setFocused(pole)}
-                    className={cn(
+                  {(() => {
+                    const picked = onPick !== undefined && pickedId === pole.id;
+                    const className = cn(
                       'group flex flex-col items-center rounded-lg transition-opacity focus-visible:outline-offset-0',
                       compact ? 'w-7 min-h-11' : 'w-11',
                       match ? 'opacity-100' : 'opacity-20',
                       focused?.id === pole.id && 'bg-night-soft',
-                    )}
-                  >
-                    <StreetPole
-                      status={STREET_STATUS[pole.lightStatus]}
-                      dimPercent={pole.dimPercent}
-                      size={compact ? 'sm' : 'md'}
-                      animated={!compact}
-                    />
-                    {compact ? null : (
-                      <span
-                        className={cn(
-                          'mt-1 rounded bg-road px-1 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums',
-                          pole.lightStatus === 'FAULT'
-                            ? 'font-bold text-night-danger'
-                            : pole.lightStatus === 'OFFLINE'
-                              ? 'font-bold text-night-warning'
-                              : 'text-night-muted group-hover:text-night-foreground',
+                      picked && 'bg-night-soft ring-2 ring-ring',
+                    );
+                    const drawing = (
+                      <>
+                        <StreetPole
+                          status={STREET_STATUS[pole.lightStatus]}
+                          dimPercent={pole.dimPercent}
+                          size={compact ? 'sm' : 'md'}
+                          animated={!compact}
+                        />
+                        {compact ? null : (
+                          <span
+                            className={cn(
+                              'mt-1 rounded bg-road px-1 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums',
+                              pole.lightStatus === 'FAULT'
+                                ? 'font-bold text-night-danger'
+                                : pole.lightStatus === 'OFFLINE'
+                                  ? 'font-bold text-night-warning'
+                                  : 'text-night-muted group-hover:text-night-foreground',
+                            )}
+                          >
+                            {shortPoleNumber(pole.code)}
+                          </span>
                         )}
+                      </>
+                    );
+                    return onPick ? (
+                      <button
+                        type="button"
+                        aria-pressed={picked}
+                        aria-label={t('zone.poleLabel', { detail: detail(pole) })}
+                        onClick={() => onPick(pole)}
+                        onMouseEnter={() => setFocused(pole)}
+                        onFocus={() => setFocused(pole)}
+                        className={className}
                       >
-                        {shortPoleNumber(pole.code)}
-                      </span>
-                    )}
-                  </Link>
+                        {drawing}
+                      </button>
+                    ) : (
+                      <Link
+                        href={`/poles/${pole.id}`}
+                        aria-label={t('zone.poleLabel', { detail: detail(pole) })}
+                        onMouseEnter={() => setFocused(pole)}
+                        onFocus={() => setFocused(pole)}
+                        className={className}
+                      >
+                        {drawing}
+                      </Link>
+                    );
+                  })()}
                 </li>
               );
             })}
@@ -201,8 +231,10 @@ export function ZoneStreet({
             <>
               <span className="font-semibold text-foreground">{detail(focused)}</span>
               {' · '}
-              {t('zone.openHint')}
+              {onPick ? t('zone.pickHint') : t('zone.openHint')}
             </>
+          ) : onPick ? (
+            t('zone.pickIntro')
           ) : (
             t('zone.hint')
           )}
