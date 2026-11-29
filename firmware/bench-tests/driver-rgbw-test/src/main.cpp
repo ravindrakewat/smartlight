@@ -1,9 +1,11 @@
 // Bench test: street light driver dimming (+PWM opto input) and RGBW colour channels.
-// Not production firmware. Phone: join Wi-Fi "SmartLight-RGBW", open http://192.168.4.1
+// Not production firmware. Phone: join Wi-Fi "SmartLight-RGBW"; the page opens by itself
+// (captive portal), or open http://192.168.4.1
 // MQTT: joins your router (src/secrets.h) and speaks protocol v1 (docs/iot/mqtt-protocol.md)
 // over plain MQTT to the dev broker. Production firmware uses TLS (../../street-light-controller).
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <DNSServer.h>
 #include <Preferences.h>
 #include <PubSubClient.h>
 #include <WebServer.h>
@@ -59,6 +61,7 @@ const int COLOR_FREQ = 500;  // PC817 slow hai, 500 Hz
 const long MAXD = 1023;      // 10-bit
 
 WebServer server(80);
+DNSServer dns;
 int level[4] = {255, 0, 0, 0};  // WW R G B (0..255)
 int brightness = 100;           // %
 int driverDim = 100;            // %
@@ -367,6 +370,11 @@ String wifiPass;
 // would blink the street light every cycle and the search would start all over again.
 const unsigned long WIFI_TRY_MS = 15000;
 const unsigned long WIFI_PAUSE_MS = 60000;
+// A phone on the hotspot holds the retry (someone may be typing a new Wi-Fi), but never for
+// longer than this: a phone left connected must not keep the board offline for the demo.
+const unsigned long WIFI_HOLD_MAX_MS = 180000;
+unsigned long wifiHoldStart = 0;
+unsigned long wifiOnlineAt = 0;  // when the router connection came up (for the status text)
 unsigned long wifiTryStart = 0;
 bool wifiPaused = false;
 unsigned long wifiPauseUntil = 0;
@@ -394,6 +402,7 @@ void connectWifi() {
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   wifiTryStart = millis();
   wifiPaused = false;
+  wifiHoldStart = 0;
   Serial.printf("Router Wi-Fi '%s' se jud raha hai...\n", wifiSsid.c_str());
 }
 
@@ -414,8 +423,12 @@ void watchWifi() {
   }
   if ((long)(now - wifiPauseUntil) < 0) return;
   if (phoneOnHotspot) {  // someone may be setting Wi-Fi: do not disturb the hotspot
-    wifiPauseUntil = now + 10000;
-    return;
+    if (!wifiHoldStart) wifiHoldStart = now;
+    if (now - wifiHoldStart < WIFI_HOLD_MAX_MS) {
+      wifiPauseUntil = now + 10000;
+      return;
+    }
+    Serial.println("Phone 3 min se hotspot pe hai: phir bhi Wi-Fi dobara try kar raha hai");
   }
   connectWifi();
 }
@@ -499,6 +512,7 @@ void loopMqtt() {
   if (online != wifiWasOnline) {
     wifiWasOnline = online;
     if (online) {
+      wifiOnlineAt = millis();
       Serial.printf("Router Wi-Fi '%s' juda. ESP32 IP: %s\n", WiFi.SSID().c_str(),
                     WiFi.localIP().toString().c_str());
     } else {
@@ -540,26 +554,84 @@ void loopMqtt() {
   }
 }
 
-String mqttStatusText() {
-  if (wifiSsid.isEmpty()) return "Router Wi-Fi: set nahi hai (neeche Wi-Fi setup)";
-  if (WiFi.status() != WL_CONNECTED) {
-    if (wifiPaused)
-      return "Router Wi-Fi '" + wifiSsid + "': nahi mila. Dobara try " +
-             String(max(0L, (long)(wifiPauseUntil - millis())) / 1000) +
-             " s mein (aap judey hain tab tak ruka rahega)";
-    return "Router Wi-Fi '" + wifiSsid + "': dhoondh raha hai...";
+// One line for the phone page: what works, what not, and what to do about it.
+// state: ok | wait | error (colour on the page; the text itself always says it too).
+void handleStatus() {
+  String state = "wait";
+  String msg;
+  const String ip = WiFi.localIP().toString();
+  if (wifiSsid.isEmpty()) {
+    state = "error";
+    msg = "Wi-Fi set nahi hai. Neeche apna Wi-Fi chuno, password daalo, Save dabao.";
+  } else if (WiFi.status() != WL_CONNECTED) {
+    if (wifiPaused) {
+      state = "error";
+      msg = "'" + wifiSsid + "' nahi mila (naam / password / 2.4 GHz check karo). Dobara try " +
+            String(max(0L, (long)(wifiPauseUntil - millis())) / 1000) + " s mein.";
+    } else {
+      msg = "'" + wifiSsid + "' se jud raha hai...";
+    }
+  } else if (!mqtt.connected()) {
+#if MQTT_TLS
+    if (!nowEpoch()) {
+      const bool slow = millis() - wifiOnlineAt > 60000;
+      if (slow) state = "error";
+      msg = "Wi-Fi '" + wifiSsid + "' juda (" + ip + "). " +
+            (slow ? "Internet nahi mil raha, ya ye network block karta hai. Mobile hotspot try karo."
+                  : "Internet time le raha hai...");
+    } else
+#endif
+      msg = "Wi-Fi '" + wifiSsid + "' juda (" + ip + "). Cloud se jud raha hai...";
+  } else {
+    state = "ok";
+    msg = "Sab juda: Wi-Fi '" + wifiSsid + "' + Cloud. Website se light control ho sakti hai.";
   }
-  return "Router Wi-Fi '" + wifiSsid + "': juda (" + WiFi.localIP().toString() + ") | MQTT: " +
-         (mqtt.connected() ? "juda" : "nahi juda") + " | " + DEVICE_ID +
-         (manualActive ? " | manual override" : "");
+  JsonDocument doc;
+  doc["state"] = state;
+  doc["msg"] = msg;
+  doc["device"] = DEVICE_ID;
+  doc["manual"] = manualActive;
+  String body;
+  serializeJson(doc, body);
+  server.send(200, "application/json", body);
+}
+
+// ---------- Status LED (blue LED on esp32dev boards) ----------
+// fast blink = no Wi-Fi | slow blink = Wi-Fi ok, cloud not yet | steady = all connected
+#if CONFIG_IDF_TARGET_ESP32
+const int STATUS_LED = 2;
+#else
+const int STATUS_LED = -1;  // other boards: pin differs, not used
+#endif
+
+void updateStatusLed() {
+  if (STATUS_LED < 0) return;
+  bool lit = true;
+  if (WiFi.status() != WL_CONNECTED) lit = (millis() / 150) % 2;
+  else if (!mqtt.connected()) lit = (millis() / 700) % 2;
+  digitalWrite(STATUS_LED, lit ? HIGH : LOW);
 }
 
 const char PAGE[] PROGMEM = R"HTML(
 <!doctype html><meta name=viewport content="width=device-width">
 <style>body{font-family:sans-serif;padding:12px}button{font-size:18px;margin:4px;padding:10px 14px}
-input[type=range]{width:95%}label{display:block;margin-top:14px}</style>
+input[type=range]{width:95%}label{display:block;margin-top:14px}
+input,select{font-size:17px;padding:8px;max-width:95%}
+.box{font-size:18px;padding:12px;border-radius:8px;border:2px solid #999}
+.ok{background:#e6f6e6;border-color:#2e7d32}.wait{background:#fff6dd;border-color:#b8860b}
+.error{background:#fde8e8;border-color:#c62828}</style>
 <h2>SmartLight Test</h2>
-<p id=st>...</p>
+<p id=st class=box>...</p>
+<p><small>Board ki neeli LED: tez blink = Wi-Fi nahi | dheere blink = Wi-Fi hai, cloud nahi | jalti rahe = sab juda</small></p>
+<h3>Wi-Fi setup (router)</h3>
+<button onclick="scan()">&#128246; Wi-Fi dhoondho</button>
+<label>Wi-Fi <select id=ws onchange="document.getElementById('wn').value=this.value"></select></label>
+<label>Naam (SSID) <input id=wn maxlength=32 autocomplete=off></label>
+<label>Password <input id=wp type=password maxlength=63 autocomplete=off></label>
+<label><input type=checkbox onchange="document.getElementById('wp').type=this.checked?'text':'password'"> Password dikhao</label>
+<button onclick="saveWifi()">Save &amp; connect</button><button onclick="forget()">Saved Wi-Fi hatao</button>
+<p id=wm></p>
+<h3>Light</h3>
 <button onclick="q('on=1')">ON</button><button onclick="q('on=0')">OFF</button>
 <button onclick="q('demo=1')">&#9654; Demo</button><button onclick="q('demo=0')">&#9632; Stop</button>
 <button onclick="q('blink=1')">Blink 1s</button><button onclick="q('blink=0')">Blink stop</button>
@@ -577,18 +649,14 @@ input[type=range]{width:95%}label{display:block;margin-top:14px}</style>
 <label>Warm white <input type=range min=0 max=255 value=255 oninput="q('ww='+this.value)"></label>
 <h3>Mixing mode</h3>
 <button onclick="q('seq=1')">Baari-baari</button><button onclick="q('seq=0')">Saath</button>
-<h3>Wi-Fi setup (router)</h3>
-<button onclick="scan()">&#128246; Wi-Fi dhoondho</button>
-<label>Wi-Fi <select id=ws onchange="document.getElementById('wn').value=this.value"></select></label>
-<label>Naam (SSID) <input id=wn maxlength=32 autocomplete=off></label>
-<label>Password <input id=wp type=password maxlength=63 autocomplete=off></label>
-<label><input type=checkbox onchange="document.getElementById('wp').type=this.checked?'text':'password'"> Password dikhao</label>
-<button onclick="saveWifi()">Save &amp; connect</button><button onclick="forget()">Saved Wi-Fi hatao</button>
-<p id=wm></p>
 <script>
 function q(p){fetch('/set?'+p)}
-function st(){fetch('/status').then(r=>r.text()).then(t=>document.getElementById('st').textContent=t)}
-st();setInterval(st,3000);
+const ICON={ok:'✅ ',wait:'⏳ ',error:'❌ '};
+let scanned=false;
+function st(){fetch('/status').then(r=>r.json()).then(j=>{const e=document.getElementById('st');
+ e.className='box '+j.state;e.textContent=ICON[j.state]+j.msg+(j.manual?' (manual override)':'');
+ if(j.state!=='ok'&&!scanned){scanned=true;scan();}}).catch(()=>{})}
+st();setInterval(st,2000);
 const wm=t=>document.getElementById('wm').textContent=t;
 function scan(){wm('Dhoondh raha hai...');fetch('/scan').then(r=>r.json()).then(list=>{
  const s=document.getElementById('ws');s.replaceChildren();
@@ -644,21 +712,31 @@ void setup() {
   Serial.begin(115200);
   setupLedc();
   apply();  // start: 100% (fail-ON)
+  if (STATUS_LED >= 0) pinMode(STATUS_LED, OUTPUT);
   WiFi.softAP("SmartLight-RGBW", "test12345");
+  // Captive portal: every name the phone looks up points here, so it opens the page itself.
+  dns.start(53, "*", WiFi.softAPIP());
   Serial.println("Phone se Wi-Fi 'SmartLight-RGBW' jodo, kholo: http://192.168.4.1");
   server.on("/", [] { server.send_P(200, "text/html", PAGE); });
   server.on("/set", handleSet);
-  server.on("/status", [] { server.send(200, "text/plain", mqttStatusText()); });
+  server.on("/status", handleStatus);
   server.on("/scan", HTTP_GET, handleScan);
   server.on("/wifi", HTTP_POST, handleWifiSave);
   server.on("/wifi/forget", HTTP_POST, handleWifiForget);
+  // Phones probe e.g. /generate_204 or /hotspot-detect.html: send them to the page.
+  server.onNotFound([] {
+    server.sendHeader("Location", "http://192.168.4.1/", true);
+    server.send(302, "text/plain", "");
+  });
   server.begin();
   setupMqtt();
   blinkAt = millis();
 }
 
 void loop() {
+  dns.processNextRequest();
   server.handleClient();
+  updateStatusLed();
   loopMqtt();
   if (demo && millis() - demoAt >= (unsigned long)DEMO[demoStep].ms) {
     demoStep = (demoStep + 1) % DEMO_LEN;
