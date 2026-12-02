@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { latitudeSchema, lightStatusSchema, longitudeSchema } from './assets';
 import { paginationQuerySchema } from '../schemas/pagination';
+import { paginationMetaSchema } from './envelope';
 
 export const WORK_ORDER_STATUSES = [
   'OPEN',
@@ -204,6 +205,76 @@ export const verifyWorkOrderSchema = z
 export const cancelWorkOrderSchema = z
   .object({ reason: z.string().trim().min(5).max(500) })
   .meta({ id: 'CancelWorkOrderRequest' });
+
+// ─── Technician activity ─────────────────────────────────────────────────────
+
+/** Periods offered for a technician's activity, in days. */
+export const TECHNICIAN_ACTIVITY_DAYS = [7, 30, 90] as const;
+
+export const technicianActivityQuerySchema = paginationQuerySchema.extend({
+  days: z.coerce.number().int().min(1).max(365).default(30),
+  tenantId: z.uuid().optional(),
+});
+
+export const technicianActivitySchema = z
+  .object({
+    technician: z.object({
+      id: z.uuid(),
+      name: z.string(),
+      email: z.string(),
+      phone: z.string().nullable(),
+      status: z.string(),
+      agency: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+      lastLoginAt: z.iso.datetime().nullable(),
+    }),
+    from: z.iso.datetime(),
+    to: z.iso.datetime(),
+    stats: z.object({
+      /** Jobs assigned and not yet finished, right now. */
+      openNow: z.number().int(),
+      /** Of those, past their deadline. */
+      overdueNow: z.number().int(),
+      /** In the period: repairs started, completed (sent for checking) and verified. */
+      started: z.number().int(),
+      completed: z.number().int(),
+      verified: z.number().int(),
+      /** Verified repairs that were finished before the deadline. */
+      verifiedWithinSla: z.number().int(),
+      /** Completed repairs a supervisor sent back. */
+      sentBack: z.number().int(),
+      /** Average hours from start to completion, null when nothing was completed. */
+      averageRepairHours: z.number().nullable(),
+    }),
+    /** What the technician did, newest first. */
+    events: z.array(
+      z.object({
+        id: z.uuid(),
+        type: workOrderEventTypeSchema,
+        createdAt: z.iso.datetime(),
+        note: z.string().nullable(),
+        latitude: z.number().nullable(),
+        longitude: z.number().nullable(),
+        /** Distance from the pole when the step was recorded (start and complete). */
+        distanceM: z.number().nullable(),
+        resolutionCode: resolutionCodeSchema.nullable(),
+        workOrder: z.object({
+          id: z.uuid(),
+          number: z.string(),
+          status: workOrderStatusSchema,
+          faultType: z.string().nullable(),
+        }),
+        pole: z.object({
+          code: z.string(),
+          address: z.string().nullable(),
+          zoneName: z.string().nullable(),
+        }),
+      }),
+    ),
+    eventsPagination: paginationMetaSchema,
+  })
+  .meta({ id: 'TechnicianActivity' });
+
+export type TechnicianActivityDto = z.infer<typeof technicianActivitySchema>;
 
 /** Technicians must be this close to the pole to start or complete work. */
 export const ON_SITE_RADIUS_M = 100;

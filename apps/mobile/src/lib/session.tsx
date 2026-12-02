@@ -26,6 +26,8 @@ interface SessionValue {
 }
 
 const ALLOWED = new Set<string>(CLIENT_ROLES.mobile);
+/** How often to ask for the profile again after starting offline. */
+const PROFILE_RETRY_MS = 15_000;
 const SessionContext = createContext<SessionValue | null>(null);
 
 export class WrongAppError extends Error {}
@@ -43,26 +45,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSessionExpiredHandler(clear);
-    void (async () => {
-      if (!(await loadStoredTokens())) {
-        setStatus('signedOut');
-        return;
-      }
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+
+    async function loadMe(): Promise<void> {
       try {
         const me = await api.request<AuthUser>('/v1/auth/me');
+        if (stopped) return;
         setUser(me);
         setStatus(ALLOWED.has(me.role) ? 'signedIn' : 'signedOut');
       } catch (error) {
-        // Offline at launch: keep the stored session and let screens retry.
+        if (stopped) return;
+        // Offline at launch: keep the stored session so the app opens, and keep
+        // asking for the profile until the network is back (screens need it to
+        // tell which jobs are yours).
         if (error instanceof ApiClientError && error.code === 'NETWORK_ERROR') {
           setStatus('signedIn');
+          retry = setTimeout(() => void loadMe(), PROFILE_RETRY_MS);
         } else {
           await saveTokens(null);
           setStatus('signedOut');
         }
       }
+    }
+
+    void (async () => {
+      if (!(await loadStoredTokens())) {
+        setStatus('signedOut');
+        return;
+      }
+      await loadMe();
     })();
-    return () => setSessionExpiredHandler(null);
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      setSessionExpiredHandler(null);
+    };
   }, [clear]);
 
   const signIn = useCallback(async (email: string, password: string) => {

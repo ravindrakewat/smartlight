@@ -21,11 +21,24 @@ const GIVE_UP_MS = 2 * 60_000;
  */
 export function LightTest({ poleId }: { poleId: string }) {
   const { messages: m, format } = useI18n();
+  /** When the test began on this phone (only for the 2-minute wait). */
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  /**
+   * Newest command time the server knew before the test (server clock). Comparing
+   * server times with server times keeps the check right when the phone clock is off.
+   */
+  const [baselineAt, setBaselineAt] = useState(0);
 
   const switchOn = useMutation({
-    mutationFn: (action: 'on' | 'auto') =>
-      api.request<ControlResultDto>('/v1/lighting/commands', {
+    mutationFn: async (action: 'on' | 'auto') => {
+      let baseline = 0;
+      if (action === 'on') {
+        const before = await api.request<PoleLiveDto>(`/v1/poles/${poleId}/live`).catch(() => null);
+        for (const command of before?.commands ?? []) {
+          baseline = Math.max(baseline, new Date(command.createdAt).getTime());
+        }
+      }
+      await api.request<ControlResultDto>('/v1/lighting/commands', {
         method: 'POST',
         body: {
           target: { type: 'pole', poleId },
@@ -34,8 +47,13 @@ export function LightTest({ poleId }: { poleId: string }) {
               ? { action: 'on', dimPercent: 100, durationMinutes: TEST_MINUTES }
               : { action: 'auto' },
         },
-      }),
-    onSuccess: (_result, action) => setStartedAt(action === 'on' ? Date.now() : null),
+      });
+      return baseline;
+    },
+    onSuccess: (baseline, action) => {
+      setBaselineAt(baseline);
+      setStartedAt(action === 'on' ? Date.now() : null);
+    },
   });
 
   const watching = startedAt !== null && Date.now() - startedAt < GIVE_UP_MS;
@@ -52,11 +70,11 @@ export function LightTest({ poleId }: { poleId: string }) {
       command.action === 'set_output' &&
       command.on &&
       startedAt !== null &&
-      new Date(command.createdAt).getTime() >= startedAt - 5_000,
+      new Date(command.createdAt).getTime() > baselineAt,
   );
   const reportedSince =
-    startedAt !== null && device?.lastTelemetryAt
-      ? new Date(device.lastTelemetryAt).getTime() >= startedAt
+    testCommand && device?.lastTelemetryAt
+      ? new Date(device.lastTelemetryAt).getTime() >= new Date(testCommand.createdAt).getTime()
       : false;
 
   let result: { tone: 'success' | 'warning' | 'danger' | 'info'; text: string } | null = null;

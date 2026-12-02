@@ -1,7 +1,16 @@
 'use client';
 
-import type { WorkOrderSummaryDto } from '@smart-light/shared';
-import { Alert, Card, EmptyState, KpiCard, Pagination, Skeleton, cn } from '@smart-light/ui';
+import type { StaffUserDto, WorkOrderSummaryDto } from '@smart-light/shared';
+import {
+  Alert,
+  Card,
+  EmptyState,
+  KpiCard,
+  Pagination,
+  Select,
+  Skeleton,
+  cn,
+} from '@smart-light/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   CircleCheck,
@@ -22,6 +31,7 @@ import {
   useFaultLabel,
   WorkOrderStatusBadge,
 } from '@/components/labels';
+import { useSessionUser } from '@/components/Session';
 import { ConsoleHero } from '@/components/shell/ConsoleHero';
 import { api } from '@/lib/api';
 
@@ -34,6 +44,9 @@ const FILTERS = {
 } as const;
 type FilterKey = keyof typeof FILTERS;
 const PAGE_SIZE = 20;
+/** Roles that may read the staff list (the API checks this too). */
+const STAFF_READERS = new Set(['SUPER_ADMIN', 'MUNICIPAL_ADMIN', 'AGENCY_MANAGER', 'SUPERVISOR']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PRIORITY_BORDER = {
   danger: 'border-l-danger',
@@ -44,12 +57,12 @@ const PRIORITY_BORDER = {
 } as const;
 
 /** Number of work orders behind one filter, for the cards and tab counts. */
-function useFilterCount(filter: FilterKey) {
+function useFilterCount(filter: FilterKey, technicianId: string | undefined) {
   const { data } = useQuery({
-    queryKey: ['work-orders', 'count', filter],
+    queryKey: ['work-orders', 'count', filter, technicianId ?? 'all'],
     queryFn: () =>
       api.page<WorkOrderSummaryDto>('/v1/work-orders', {
-        query: { ...FILTERS[filter], pageSize: 1 },
+        query: { ...FILTERS[filter], technicianId, pageSize: 1 },
       }),
     refetchInterval: 60_000,
   });
@@ -69,23 +82,37 @@ function WorkOrdersView() {
   const filter: FilterKey =
     filterParam && filterParam in FILTERS ? (filterParam as FilterKey) : 'open';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const technicianParam = searchParams.get('technician');
+  const technicianId = technicianParam && UUID.test(technicianParam) ? technicianParam : undefined;
+  const user = useSessionUser();
+  const canFilterByTechnician = STAFF_READERS.has(user.role);
+
+  const technicians = useQuery({
+    queryKey: ['technicians', 'active'],
+    queryFn: () =>
+      api.page<StaffUserDto>('/v1/users', {
+        query: { role: 'TECHNICIAN', status: 'ACTIVE', pageSize: 100 },
+      }),
+    enabled: canFilterByTechnician,
+    staleTime: 5 * 60_000,
+  });
 
   const { data, error, isPending } = useQuery({
-    queryKey: ['work-orders', filter, page],
+    queryKey: ['work-orders', filter, page, technicianId ?? 'all'],
     queryFn: () =>
       api.page<WorkOrderSummaryDto>('/v1/work-orders', {
-        query: { ...FILTERS[filter], page, pageSize: PAGE_SIZE },
+        query: { ...FILTERS[filter], technicianId, page, pageSize: PAGE_SIZE },
       }),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });
 
   const counts: Record<FilterKey, number | undefined> = {
-    open: useFilterCount('open'),
-    overdue: useFilterCount('overdue'),
-    pending: useFilterCount('pending'),
-    resolved: useFilterCount('resolved'),
-    all: useFilterCount('all'),
+    open: useFilterCount('open', technicianId),
+    overdue: useFilterCount('overdue', technicianId),
+    pending: useFilterCount('pending', technicianId),
+    resolved: useFilterCount('resolved', technicianId),
+    all: useFilterCount('all', technicianId),
   };
   const number = (value: number | undefined) => (value === undefined ? '—' : format.number(value));
   const shareOfAll = (value: number | undefined) =>
@@ -101,10 +128,15 @@ function WorkOrdersView() {
     { key: 'resolved', icon: <CircleCheck />, tone: 'success' },
   ];
 
-  function navigate(next: { filter?: FilterKey; page?: number }) {
+  function navigate(next: { filter?: FilterKey; page?: number; technician?: string }) {
     const params = new URLSearchParams(searchParams);
     if (next.filter) {
       params.set('filter', next.filter);
+      params.delete('page');
+    }
+    if (next.technician !== undefined) {
+      if (next.technician) params.set('technician', next.technician);
+      else params.delete('technician');
       params.delete('page');
     }
     if (next.page) {
@@ -133,27 +165,50 @@ function WorkOrdersView() {
         ))}
       </section>
 
-      <div role="tablist" aria-label={t('filters.label')} className="mb-4 flex flex-wrap gap-2">
-        {(Object.keys(FILTERS) as FilterKey[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={filter === key}
-            onClick={() => navigate({ filter: key })}
-            className={cn(
-              'min-h-10 cursor-pointer rounded-full border px-4 text-sm font-semibold transition-colors',
-              filter === key
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-surface text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {t(`filters.${key}`)}
-            {counts[key] !== undefined ? (
-              <span className="ml-1.5 tabular-nums opacity-80">({number(counts[key])})</span>
-            ) : null}
-          </button>
-        ))}
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div role="tablist" aria-label={t('filters.label')} className="flex flex-wrap gap-2">
+          {(Object.keys(FILTERS) as FilterKey[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={filter === key}
+              onClick={() => navigate({ filter: key })}
+              className={cn(
+                'min-h-10 cursor-pointer rounded-full border px-4 text-sm font-semibold transition-colors',
+                filter === key
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {t(`filters.${key}`)}
+              {counts[key] !== undefined ? (
+                <span className="ml-1.5 tabular-nums opacity-80">({number(counts[key])})</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+        {canFilterByTechnician ? (
+          <div className="grid w-full gap-1 sm:w-80">
+            <label htmlFor="technician-filter" className="text-sm font-medium">
+              {t('technicianFilter.label')}
+            </label>
+            <Select
+              id="technician-filter"
+              value={technicianId ?? ''}
+              onChange={(event) => navigate({ technician: event.target.value })}
+            >
+              <option value="">{t('technicianFilter.all')}</option>
+              {technicians.data?.items.map((technician) => (
+                <option key={technician.id} value={technician.id}>
+                  {technician.agency
+                    ? `${technician.name} · ${technician.agency.name}`
+                    : technician.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
       </div>
 
       {error ? (
@@ -239,7 +294,18 @@ function WorkOrdersView() {
                       <WorkOrderStatusBadge status={workOrder.status} />
                     </td>
                     <td className="px-3 py-3">
-                      {workOrder.technician?.name ?? (
+                      {workOrder.technician ? (
+                        canFilterByTechnician ? (
+                          <Link
+                            href={`/staff/${workOrder.technician.id}`}
+                            className="text-primary hover:underline"
+                          >
+                            {workOrder.technician.name}
+                          </Link>
+                        ) : (
+                          workOrder.technician.name
+                        )
+                      ) : (
                         <span className="text-muted-foreground">{t('unassigned')}</span>
                       )}
                     </td>

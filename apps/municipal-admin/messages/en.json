@@ -380,6 +380,10 @@
       "overdue": "Past the repair deadline",
       "pending": "Done, waiting for verification",
       "resolved": "Fixed and verified"
+    },
+    "technicianFilter": {
+      "label": "Technician",
+      "all": "All technicians"
     }
   },
   "Poles": {
@@ -1333,5 +1337,57 @@
       "show": "Show street",
       "showLabel": "Show the street of {zone}"
     }
+  },
+  "Technician": {
+    "title": "Technician",
+    "description": "What this technician did and when: every step with its time and place.",
+    "noAccess": "Your role cannot see technician activity.",
+    "back": "Back to staff",
+    "notFound": "Technician not found",
+    "notFoundBody": "This person is not a technician you can see. They may belong to another agency.",
+    "period": "Period",
+    "lastDays": "Last {days} days",
+    "profile": "Technician details",
+    "noAgency": "No agency",
+    "lastLogin": "Last sign-in: {when}",
+    "never": "never",
+    "summary": "Work in the period",
+    "stats": {
+      "openNow": "Jobs in hand now",
+      "overdue": "{count} overdue",
+      "completed": "Repairs completed",
+      "started": "{count} started",
+      "verified": "Repairs approved",
+      "onTime": "{share} on time",
+      "repairTime": "Average time on site (start to finish)",
+      "hours": "h",
+      "sentBack": "Sent back for rework",
+      "sentBackNote": "by a supervisor",
+      "steps": "Steps recorded"
+    },
+    "open": {
+      "title": "Jobs in hand",
+      "all": "All jobs of this technician",
+      "empty": "No open jobs right now."
+    },
+    "steps": {
+      "title": "What they did, step by step",
+      "hint": "Newest first. Start and finish are only accepted at the pole; the distance shows how close the phone was.",
+      "empty": "Nothing recorded in this period."
+    },
+    "columns": {
+      "when": "When",
+      "step": "Step",
+      "job": "Job",
+      "pole": "Pole",
+      "place": "Where",
+      "note": "Note",
+      "fault": "Fault",
+      "status": "Status",
+      "due": "Deadline"
+    },
+    "atPole": "At the pole ({metres} m)",
+    "gpsRecorded": "GPS recorded",
+    "openMap": "Open on map"
   }
 }

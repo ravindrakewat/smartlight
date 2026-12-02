@@ -32,7 +32,21 @@ export function setSessionExpiredHandler(handler: (() => void) | null): void {
   onSessionExpired = handler;
 }
 
-async function refreshTokens(): Promise<boolean> {
+let refreshing: Promise<boolean> | null = null;
+
+/**
+ * One refresh at a time: a refresh token works only once, so two parallel
+ * refreshes (e.g. a photo upload and a screen) would look like token theft
+ * and sign the technician out.
+ */
+function refreshTokens(): Promise<boolean> {
+  refreshing ??= refreshOnce().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function refreshOnce(): Promise<boolean> {
   if (!tokens) {
     return false;
   }

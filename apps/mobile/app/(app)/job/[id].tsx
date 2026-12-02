@@ -35,6 +35,10 @@ type Resolution = (typeof RESOLUTION_CODES)[number];
 type EventType = WorkOrderDetailDto['events'][number]['type'];
 
 class LocationDeniedError extends Error {}
+class LocationTimeoutError extends Error {}
+
+/** Give up on a GPS fix after this long (indoors or with a weak signal it may never come). */
+const GPS_TIMEOUT_MS = 20_000;
 
 const EVENT_ICONS: Record<EventType, { icon: IconName; tone: ToneName }> = {
   CREATED: { icon: 'add-circle', tone: 'info' },
@@ -55,7 +59,13 @@ async function currentLocation() {
   if (permission.status !== 'granted') {
     throw new LocationDeniedError();
   }
-  const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const position = await Promise.race([
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new LocationTimeoutError()), GPS_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
   return {
     latitude: position.coords.latitude,
     longitude: position.coords.longitude,
@@ -154,6 +164,11 @@ export default function JobScreen() {
     const error = action.error;
     if (!error) return null;
     if (error instanceof LocationDeniedError) return m.job.locationDenied;
+    if (error instanceof LocationTimeoutError) return m.job.gpsTimeout;
+    if (error instanceof ApiClientError && error.code === 'TOO_FAR_FROM_POLE') {
+      const distance = error.details?.find((detail) => detail.field === 'distanceM')?.message;
+      if (distance) return format(m.job.tooFar, { distance });
+    }
     if (error instanceof ApiClientError && error.code !== 'NETWORK_ERROR') return error.message;
     return m.common.error;
   })();

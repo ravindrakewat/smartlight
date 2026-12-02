@@ -14,6 +14,7 @@ import {
 } from '@smart-light/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, UsersRound } from 'lucide-react';
+import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Fragment, useEffect, useId, useState, type FormEvent } from 'react';
 import { useSessionUser } from '@/components/Session';
@@ -241,7 +242,16 @@ export default function StaffPage() {
                         <Fragment key={member.id}>
                           <tr className="hover:bg-surface-subtle/50">
                             <th scope="row" className="px-5 py-3 font-normal">
-                              <span className="block font-medium">{member.name}</span>
+                              {member.role === 'TECHNICIAN' ? (
+                                <Link
+                                  href={`/staff/${member.id}`}
+                                  className="block font-medium text-primary hover:underline"
+                                >
+                                  {member.name}
+                                </Link>
+                              ) : (
+                                <span className="block font-medium">{member.name}</span>
+                              )}
                               <span className="block text-xs text-muted-foreground">
                                 {member.email}
                                 {member.phone ? ` · ${member.phone}` : ''}

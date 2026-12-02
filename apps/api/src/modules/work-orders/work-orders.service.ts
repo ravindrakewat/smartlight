@@ -146,6 +146,8 @@ function assertOnSite(
       statusCode: 400,
       code: 'TOO_FAR_FROM_POLE',
       message: `You are ${Math.round(distance)} m from the pole. Move within ${ON_SITE_RADIUS_M} m to continue.`,
+      // The distance as data too, so apps can say it in the user's language.
+      details: [{ field: 'distanceM', message: String(Math.round(distance)) }],
     });
   }
   return Math.round(distance);

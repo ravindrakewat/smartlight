@@ -1,4 +1,8 @@
-import type { DeviceEventDto, WorkOrderSummaryDto } from '@smart-light/shared';
+import type {
+  DeviceEventDto,
+  TechnicianActivityDto,
+  WorkOrderSummaryDto,
+} from '@smart-light/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
@@ -31,6 +35,19 @@ export function useJobHistory() {
           new Date(a.completedAt ?? a.createdAt).getTime(),
       );
     },
+  });
+}
+
+/** The signed-in technician's totals and steps for the last `days` days. */
+export function useMyActivity(days: number, pageSize: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['my-activity', days, pageSize],
+    queryFn: () =>
+      api.request<TechnicianActivityDto>('/v1/technicians/me/activity', {
+        query: { days, pageSize },
+      }),
+    enabled,
+    placeholderData: (previous) => previous,
   });
 }
 
