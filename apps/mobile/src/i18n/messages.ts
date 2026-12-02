@@ -1,3 +1,5 @@
+import { controlEn, controlHi } from './control-messages';
+
 /** Bilingual strings for the technician app. `hi` must have exactly the keys of `en`. */
 export const en = {
   appName: 'Smart Light Field',
@@ -134,7 +136,10 @@ export const en = {
   },
   login: {
     title: 'Sign in',
-    subtitle: 'For field technicians and supervisors',
+    subtitle: 'For field teams, supervisors and the control room',
+    mfaHint: 'Enter the 6-digit code from your authenticator app, or a recovery code.',
+    mfaCode: 'Authenticator code',
+    verify: 'Verify and sign in',
     email: 'Email',
     password: 'Password',
     submit: 'Sign in',
@@ -145,6 +150,9 @@ export const en = {
       ACCOUNT_DISABLED: 'This account is disabled. Contact your supervisor.',
       WRONG_APP: 'This account cannot use the field app.',
       NETWORK_ERROR: 'Cannot reach the server. Check your internet.',
+      INVALID_MFA_CODE: 'That code is not correct. Check the time on your phone and try again.',
+      MFA_CHALLENGE_INVALID: 'The sign-in took too long. Enter your password again.',
+      MFA_SETUP: 'Set up two-step sign-in on the web console first, then sign in here.',
       generic: 'Sign-in failed. Please try again.',
     },
   },
@@ -307,6 +315,7 @@ export const en = {
     FAULT: 'Fault',
     OFFLINE: 'Offline',
   },
+  control: controlEn,
 } as const;
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
@@ -444,7 +453,10 @@ export const hi: Messages = {
   },
   login: {
     title: 'साइन इन करें',
-    subtitle: 'फ़ील्ड तकनीशियनों और पर्यवेक्षकों के लिए',
+    subtitle: 'फ़ील्ड टीम, पर्यवेक्षकों और कंट्रोल रूम के लिए',
+    mfaHint: 'अपने ऑथेंटिकेटर ऐप का 6 अंकों का कोड या रिकवरी कोड डालें।',
+    mfaCode: 'ऑथेंटिकेटर कोड',
+    verify: 'जांचें और साइन इन करें',
     email: 'ईमेल',
     password: 'पासवर्ड',
     submit: 'साइन इन करें',
@@ -455,6 +467,9 @@ export const hi: Messages = {
       ACCOUNT_DISABLED: 'यह खाता बंद है। अपने पर्यवेक्षक से संपर्क करें।',
       WRONG_APP: 'यह खाता फ़ील्ड ऐप का उपयोग नहीं कर सकता।',
       NETWORK_ERROR: 'सर्वर से संपर्क नहीं हो पा रहा। इंटरनेट जांचें।',
+      INVALID_MFA_CODE: 'कोड सही नहीं है। फ़ोन का समय जांचें और फिर कोशिश करें।',
+      MFA_CHALLENGE_INVALID: 'साइन इन में बहुत देर हुई। पासवर्ड फिर से डालें।',
+      MFA_SETUP: 'पहले वेब कंसोल पर दो-चरण साइन इन सेट करें, फिर यहाँ साइन इन करें।',
       generic: 'साइन इन नहीं हो सका। कृपया फिर से कोशिश करें।',
     },
   },
@@ -616,4 +631,5 @@ export const hi: Messages = {
     FAULT: 'खराबी',
     OFFLINE: 'ऑफ़लाइन',
   },
+  control: controlHi,
 };

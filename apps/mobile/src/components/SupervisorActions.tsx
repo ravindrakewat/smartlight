@@ -96,6 +96,7 @@ export function SupervisorActions({ wo }: { wo: WorkOrderDetailDto }) {
     onSuccess: (updated) => {
       queryClient.setQueryData(['job', wo.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['my-jobs'] });
+      void queryClient.invalidateQueries({ queryKey: ['control'] });
       setNote('');
       setTechnicianId(null);
     },

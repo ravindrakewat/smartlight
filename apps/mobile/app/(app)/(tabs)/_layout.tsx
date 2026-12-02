@@ -1,9 +1,11 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../../src/components/kit';
 import { useI18n } from '../../../src/i18n';
 import { useOpenAlertCount } from '../../../src/lib/queries';
+import { isControlRole } from '../../../src/lib/roles';
+import { useSession } from '../../../src/lib/session';
 import { colors, shadow } from '../../../src/theme';
 
 function tabIcon(name: IconName, active: IconName) {
@@ -25,6 +27,12 @@ export default function TabsLayout() {
   const { messages: m } = useI18n();
   const insets = useSafeAreaInsets();
   const alerts = useOpenAlertCount();
+  const { user } = useSession();
+
+  // Admins and operators use the control-room side of the app.
+  if (isControlRole(user?.role)) {
+    return <Redirect href="/control" />;
+  }
 
   return (
     <Tabs

@@ -1,8 +1,10 @@
 import {
   ApiClientError,
   CLIENT_ROLES,
+  isMfaChallenge,
   type AuthUser,
   type LoginResponse,
+  type LoginResult,
 } from '@smart-light/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,6 +24,8 @@ interface SessionValue {
   status: Status;
   user: AuthUser | null;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Second sign-in step for accounts with an authenticator app. */
+  verifyMfa: (challengeToken: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -31,6 +35,16 @@ const PROFILE_RETRY_MS = 15_000;
 const SessionContext = createContext<SessionValue | null>(null);
 
 export class WrongAppError extends Error {}
+
+/** The password was right; the account also needs its authenticator code. */
+export class MfaRequiredError extends Error {
+  constructor(readonly challengeToken: string) {
+    super('MFA required');
+  }
+}
+
+/** The account must first set up an authenticator, which is done on the web console. */
+export class MfaSetupRequiredError extends Error {}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -83,11 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [clear]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const response = await api.request<LoginResponse>('/v1/auth/login', {
-      method: 'POST',
-      body: { email, password, client: 'mobile' },
-    });
+  const finish = useCallback(async (response: LoginResponse) => {
     if (!response.tokens) {
       throw new Error('Missing tokens');
     }
@@ -101,13 +111,43 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('signedIn');
   }, []);
 
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const result = await api.request<LoginResult>('/v1/auth/login', {
+        method: 'POST',
+        body: { email, password, client: 'mobile' },
+      });
+      if (isMfaChallenge(result)) {
+        if (result.mfa.status === 'setup') throw new MfaSetupRequiredError();
+        throw new MfaRequiredError(result.mfa.challengeToken);
+      }
+      await finish(result);
+    },
+    [finish],
+  );
+
+  const verifyMfa = useCallback(
+    async (challengeToken: string, code: string) => {
+      await finish(
+        await api.request<LoginResponse>('/v1/auth/login/mfa', {
+          method: 'POST',
+          body: { challengeToken, code },
+        }),
+      );
+    },
+    [finish],
+  );
+
   const signOut = useCallback(async () => {
     await api.request('/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
     await saveTokens(null);
     clear();
   }, [clear]);
 
-  const value = useMemo(() => ({ status, user, signIn, signOut }), [status, user, signIn, signOut]);
+  const value = useMemo(
+    () => ({ status, user, signIn, verifyMfa, signOut }),
+    [status, user, signIn, verifyMfa, signOut],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

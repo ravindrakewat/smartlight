@@ -36,6 +36,14 @@ export default function AppLayout() {
       <Stack.Screen name="history" options={{ title: m.history.title }} />
       <Stack.Screen name="notifications" options={{ title: m.notifications.title }} />
       <Stack.Screen name="password" options={{ title: m.profile.changePassword }} />
+      {/* Control-room side (municipal admins and operators). */}
+      <Stack.Screen name="control" options={{ headerShown: false }} />
+      <Stack.Screen name="manage/pole/[id]" options={{ title: m.control.pole.title }} />
+      <Stack.Screen name="manage/new-job" options={{ title: m.control.newJob.title }} />
+      <Stack.Screen name="manage/team" options={{ title: m.control.team.title }} />
+      <Stack.Screen name="manage/technician/[id]" options={{ title: m.control.technician.title }} />
+      <Stack.Screen name="manage/reports" options={{ title: m.control.reports.title }} />
+      <Stack.Screen name="manage/complaints" options={{ title: m.control.complaints.title }} />
     </Stack>
   );
 }

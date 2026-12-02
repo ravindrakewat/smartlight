@@ -21,14 +21,37 @@ function iconFor(job: WorkOrderSummaryDto): { name: IconName; tone: ToneName } {
   return { name: 'bulb', tone: job.overdue ? 'danger' : PRIORITY_TONES[job.priority] };
 }
 
-/** One work order in a list: what, where, how urgent, and the next step. */
-export function JobCard({ job, onPress }: { job: WorkOrderSummaryDto; onPress: () => void }) {
+/**
+ * One work order in a list: what, where, how urgent, and the next step.
+ * `control` shows it the way the control room needs it: who has it, and assign/verify.
+ */
+export function JobCard({
+  job,
+  onPress,
+  control = false,
+}: {
+  job: WorkOrderSummaryDto;
+  onPress: () => void;
+  control?: boolean;
+}) {
   const { messages: m, format } = useI18n();
   const relative = useRelativeTime();
   const icon = iconFor(job);
   const action = nextAction(job.status);
-  const actionLabel =
-    action === 'start' ? m.work.start : action === 'continue' ? m.work.continue : m.work.view;
+  const actionLabel = control
+    ? job.status === 'OPEN'
+      ? m.control.jobs.assign
+      : job.status === 'PENDING_VERIFICATION'
+        ? m.control.jobs.verify
+        : m.work.view
+    : action === 'start'
+      ? m.work.start
+      : action === 'continue'
+        ? m.work.continue
+        : m.work.view;
+  const solid = control
+    ? job.status === 'OPEN' || job.status === 'PENDING_VERIFICATION'
+    : action !== 'view';
   const accent = job.overdue
     ? colors.danger
     : job.status === 'RESOLVED'
@@ -69,6 +92,27 @@ export function JobCard({ job, onPress }: { job: WorkOrderSummaryDto; onPress: (
         </View>
       ) : null}
 
+      {control ? (
+        <View style={styles.line}>
+          <Icon
+            name={job.technician ? 'person-outline' : 'person-add-outline'}
+            size={18}
+            color={job.technician ? colors.muted : colors.danger}
+          />
+          <Text
+            style={[
+              styles.lineText,
+              !job.technician && { color: colors.danger, fontWeight: '700' },
+            ]}
+            numberOfLines={1}
+          >
+            {job.technician
+              ? [job.technician.name, job.agency?.name].filter(Boolean).join(' · ')
+              : m.control.jobs.nobody}
+          </Text>
+        </View>
+      ) : null}
+
       <View style={styles.bottom}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={styles.line}>
@@ -97,24 +141,15 @@ export function JobCard({ job, onPress }: { job: WorkOrderSummaryDto; onPress: (
         <View
           style={[
             styles.action,
-            action === 'view'
+            !solid
               ? { backgroundColor: colors.primarySubtle }
               : { backgroundColor: colors.primary },
           ]}
         >
-          <Text
-            style={[
-              styles.actionText,
-              { color: action === 'view' ? colors.primary : colors.onPrimary },
-            ]}
-          >
+          <Text style={[styles.actionText, { color: solid ? colors.onPrimary : colors.primary }]}>
             {actionLabel}
           </Text>
-          <Icon
-            name="arrow-forward"
-            size={16}
-            color={action === 'view' ? colors.primary : colors.onPrimary}
-          />
+          <Icon name="arrow-forward" size={16} color={solid ? colors.onPrimary : colors.primary} />
         </View>
       </View>
     </Pressable>

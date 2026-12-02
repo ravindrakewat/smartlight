@@ -17,7 +17,10 @@ export type UserRoleName = z.infer<typeof userRoleSchema>;
 export const CLIENT_ROLES = {
   superAdmin: ['SUPER_ADMIN'],
   municipalAdmin: ['MUNICIPAL_ADMIN', 'SUPERVISOR', 'OPERATOR', 'AGENCY_MANAGER'],
-  mobile: ['TECHNICIAN', 'SUPERVISOR', 'AGENCY_MANAGER'],
+  /** Field roles get the field app; MUNICIPAL_ADMIN and OPERATOR get its control-room side. */
+  mobile: ['TECHNICIAN', 'SUPERVISOR', 'AGENCY_MANAGER', 'MUNICIPAL_ADMIN', 'OPERATOR'],
+  /** The subset of `mobile` that opens the control-room side of the app. */
+  mobileControl: ['MUNICIPAL_ADMIN', 'OPERATOR'],
 } as const satisfies Record<string, readonly UserRoleName[]>;
 
 export const authClientSchema = z.enum(['web', 'mobile']);

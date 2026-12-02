@@ -1,40 +1,20 @@
-import { TECHNICIAN_ACTIVITY_DAYS, type TechnicianActivityDto } from '@smart-light/shared';
+import { TECHNICIAN_ACTIVITY_DAYS } from '@smart-light/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityStep } from '../../src/components/ActivityStep';
 import { JobCard } from '../../src/components/JobCard';
-import {
-  ChipRow,
-  EmptyState,
-  Icon,
-  IconCircle,
-  SearchField,
-  StatTile,
-  type IconName,
-} from '../../src/components/kit';
+import { ChipRow, EmptyState, SearchField, StatTile } from '../../src/components/kit';
 import { AppButton, Message } from '../../src/components/ui';
 import { useI18n } from '../../src/i18n';
 import { useJobHistory, useMyActivity } from '../../src/lib/queries';
 import { useSession } from '../../src/lib/session';
-import { colors, MIN_TOUCH, radius, shadow, spacing, type ToneName } from '../../src/theme';
+import { colors, spacing } from '../../src/theme';
 
 type Filter = 'all' | 'verified' | 'waiting';
 type View_ = 'jobs' | 'steps';
-type Step = TechnicianActivityDto['events'][number];
 
 const STEP_PAGE = 30;
-const STEP_ICONS: Record<Step['type'], { icon: IconName; tone: ToneName }> = {
-  CREATED: { icon: 'add-circle', tone: 'info' },
-  ASSIGNED: { icon: 'person', tone: 'info' },
-  STARTED: { icon: 'construct', tone: 'info' },
-  COMPLETED: { icon: 'checkmark', tone: 'warning' },
-  VERIFIED: { icon: 'shield-checkmark', tone: 'success' },
-  VERIFICATION_FAILED: { icon: 'close-circle', tone: 'danger' },
-  REOPENED: { icon: 'refresh', tone: 'warning' },
-  CANCELLED: { icon: 'ban', tone: 'neutral' },
-  COMMENT: { icon: 'chatbubble', tone: 'neutral' },
-  SLA_BREACHED: { icon: 'alarm', tone: 'danger' },
-};
 
 /** Your work in numbers, every step you recorded, and the jobs you finished. */
 export default function HistoryScreen() {
@@ -51,14 +31,6 @@ export default function HistoryScreen() {
   const [search, setSearch] = useState('');
 
   const number = (value: number) => value.toLocaleString(locale === 'hi' ? 'hi-IN' : 'en-IN');
-  const dateTime = (iso: string) =>
-    new Date(iso).toLocaleString(locale === 'hi' ? 'hi-IN' : 'en-IN', {
-      day: 'numeric',
-      month: 'short',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: 'Asia/Kolkata',
-    });
 
   const items = history.data ?? [];
   const query = search.trim().toLowerCase();
@@ -202,39 +174,9 @@ export default function HistoryScreen() {
             />
           ) : undefined
         }
-        renderItem={({ item }) => {
-          const meta = STEP_ICONS[item.type];
-          return (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => openJob(item.workOrder.id)}
-              style={({ pressed }) => [styles.step, pressed && { opacity: 0.85 }]}
-            >
-              <IconCircle name={meta.icon} tone={meta.tone} size={40} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.stepTitle}>{m.events[item.type]}</Text>
-                {item.resolutionCode ? (
-                  <Text style={styles.stepMeta}>{m.resolution[item.resolutionCode]}</Text>
-                ) : null}
-                <Text style={styles.stepMeta}>
-                  {item.workOrder.number} · {item.pole.code}
-                  {item.pole.zoneName ? ` · ${item.pole.zoneName}` : ''}
-                </Text>
-                <Text style={styles.stepMeta}>{dateTime(item.createdAt)}</Text>
-                {item.distanceM !== null ? (
-                  <View style={styles.place}>
-                    <Icon name="location" size={16} color={colors.success} />
-                    <Text style={[styles.stepMeta, { color: colors.success }]}>
-                      {format(m.history.atPole, { metres: item.distanceM })}
-                    </Text>
-                  </View>
-                ) : null}
-                {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
-              </View>
-              <Icon name="chevron-forward" size={20} color={colors.muted} />
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => (
+          <ActivityStep step={item} onPress={() => openJob(item.workOrder.id)} />
+        )}
       />
     );
   }
@@ -289,20 +231,4 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.foreground },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   tile: { flexBasis: '47%', flexGrow: 1 },
-  step: {
-    minHeight: MIN_TOUCH,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadow,
-  },
-  stepTitle: { fontSize: 16, fontWeight: '700', color: colors.foreground },
-  stepMeta: { fontSize: 14, color: colors.muted },
-  place: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  note: { fontSize: 14, color: colors.foreground, marginTop: 2 },
 });
