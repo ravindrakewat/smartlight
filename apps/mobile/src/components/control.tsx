@@ -195,13 +195,15 @@ export function ActionTile({
       style={({ pressed }) => [styles.tile, pressed && { opacity: 0.85 }, style]}
     >
       <View style={styles.tileTop}>
-        <IconCircle name={icon} tone={tone} size={40} />
-        {onPress ? <Icon name="chevron-forward" size={18} color={colors.muted} /> : null}
+        <IconCircle name={icon} tone={tone} size={36} />
+        <Text style={[styles.tileValue, { color: tones[tone].fg }]}>{value}</Text>
       </View>
-      <Text style={[styles.tileValue, { color: tones[tone].fg }]}>{value}</Text>
-      <Text style={styles.tileLabel} numberOfLines={2}>
-        {label}
-      </Text>
+      <View style={styles.tileBottom}>
+        <Text style={styles.tileLabel} numberOfLines={2}>
+          {label}
+        </Text>
+        {onPress ? <Icon name="chevron-forward" size={16} color={colors.muted} /> : null}
+      </View>
     </Pressable>
   );
 }
@@ -377,8 +379,9 @@ const styles = StyleSheet.create({
     ...shadow,
   },
   tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  tileValue: { fontSize: 30, fontWeight: '900', marginTop: spacing.sm },
-  tileLabel: { fontSize: 14, fontWeight: '700', color: colors.foreground },
+  tileBottom: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.sm },
+  tileValue: { fontSize: 28, fontWeight: '900' },
+  tileLabel: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.foreground },
   figure: { flexBasis: '47%', flexGrow: 1, gap: 2 },
   figureLabel: { fontSize: 13, color: colors.muted },
   figureValue: { fontSize: 22, fontWeight: '900', color: colors.foreground },

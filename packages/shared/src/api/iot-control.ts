@@ -128,6 +128,15 @@ export const poleLiveSchema = z
         currentA: z.number().nullable(),
         powerW: z.number().nullable(),
         energyWh: z.number().nullable(),
+        /** Reported by controllers that measure it; null otherwise. */
+        powerFactor: z.number().nullable(),
+        /** Ambient light sensor; null when no sensor is fitted. */
+        ambientLux: z.number().nullable(),
+        /** Radar saw movement in the latest reporting window. */
+        motionDetected: z.boolean().nullable(),
+        /** Sun below the horizon at the pole, from the controller's clock. */
+        isDark: z.boolean().nullable(),
+        uptimeSec: z.number().int().nullable(),
         rssiDbm: z.number().int().nullable(),
         network: z.string().nullable(),
         boardTempC: z.number().nullable(),
@@ -140,6 +149,9 @@ export const poleLiveSchema = z
         at: z.iso.datetime(),
         powerW: z.number(),
         voltageV: z.number(),
+        currentA: z.number(),
+        /** Meter reading (cumulative) at this point. */
+        energyWh: z.number(),
         lampOn: z.boolean(),
         dimPercent: z.number().int(),
       }),

@@ -65,12 +65,13 @@ export function JobCard({
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
+        control && styles.compact,
         { borderLeftColor: accent },
         pressed && { opacity: 0.9 },
       ]}
     >
       <View style={styles.top}>
-        <IconCircle name={icon.name} tone={icon.tone} size={48} />
+        <IconCircle name={icon.name} tone={icon.tone} size={control ? 40 : 48} />
         <View style={{ flex: 1, gap: 4 }}>
           <View style={styles.badges}>
             <Badge label={m.priority[job.priority]} tone={PRIORITY_TONES[job.priority]} />
@@ -86,7 +87,7 @@ export function JobCard({
       {job.pole.address || job.pole.zoneName ? (
         <View style={styles.line}>
           <Icon name="location-outline" size={18} color={colors.muted} />
-          <Text style={styles.lineText} numberOfLines={2}>
+          <Text style={styles.lineText} numberOfLines={control ? 1 : 2}>
             {[job.pole.address, job.pole.zoneName].filter(Boolean).join(' · ')}
           </Text>
         </View>
@@ -115,12 +116,15 @@ export function JobCard({
 
       <View style={styles.bottom}>
         <View style={{ flex: 1, gap: 2 }}>
-          <View style={styles.line}>
-            <Icon name="calendar-outline" size={16} color={colors.muted} />
-            <Text style={styles.small}>
-              {format(m.work.assigned, { time: relative(job.createdAt) })}
-            </Text>
-          </View>
+          {/* The control room reads the deadline; the age of the job is on its page. */}
+          {!control ? (
+            <View style={styles.line}>
+              <Icon name="calendar-outline" size={16} color={colors.muted} />
+              <Text style={styles.small}>
+                {format(m.work.assigned, { time: relative(job.createdAt) })}
+              </Text>
+            </View>
+          ) : null}
           {job.status !== 'RESOLVED' && job.status !== 'CANCELLED' ? (
             <View style={styles.line}>
               <Icon
@@ -167,6 +171,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     ...shadow,
   },
+  compact: { padding: spacing.md, gap: spacing.sm },
   top: { flexDirection: 'row', gap: spacing.md },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   fault: { fontSize: 19, fontWeight: '800', color: colors.foreground },

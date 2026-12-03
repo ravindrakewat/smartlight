@@ -69,6 +69,8 @@ const lightingService = {
               receivedAt: true,
               powerW: true,
               voltageV: true,
+              currentA: true,
+              energyWh: true,
               lampOn: true,
               dimPercent: true,
             },
@@ -103,8 +105,15 @@ const lightingService = {
     const step = Math.max(1, Math.ceil(readings.length / MAX_CHART_POINTS));
     const telemetry = device?.lastTelemetry as
       | {
-          electrical?: { voltageV?: number; currentA?: number; powerW?: number; energyWh?: number };
-          device?: { rssiDbm?: number; network?: string; boardTempC?: number };
+          electrical?: {
+            voltageV?: number;
+            currentA?: number;
+            powerW?: number;
+            energyWh?: number;
+            powerFactor?: number;
+          };
+          environment?: { ambientLux?: number; motionDetected?: boolean; isDark?: boolean };
+          device?: { rssiDbm?: number; network?: string; boardTempC?: number; uptimeSec?: number };
         }
       | null
       | undefined;
@@ -124,6 +133,11 @@ const lightingService = {
             currentA: telemetry?.electrical?.currentA ?? null,
             powerW: telemetry?.electrical?.powerW ?? null,
             energyWh: telemetry?.electrical?.energyWh ?? null,
+            powerFactor: telemetry?.electrical?.powerFactor ?? null,
+            ambientLux: telemetry?.environment?.ambientLux ?? null,
+            motionDetected: telemetry?.environment?.motionDetected ?? null,
+            isDark: telemetry?.environment?.isDark ?? null,
+            uptimeSec: telemetry?.device?.uptimeSec ?? null,
             rssiDbm: telemetry?.device?.rssiDbm ?? null,
             network: telemetry?.device?.network ?? null,
             boardTempC: telemetry?.device?.boardTempC ?? null,
@@ -138,6 +152,8 @@ const lightingService = {
           at: reading.receivedAt.toISOString(),
           powerW: reading.powerW,
           voltageV: reading.voltageV,
+          currentA: reading.currentA,
+          energyWh: reading.energyWh,
           lampOn: reading.lampOn,
           dimPercent: reading.dimPercent,
         })),

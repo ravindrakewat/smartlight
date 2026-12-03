@@ -110,12 +110,23 @@ export function usePole(id: string, enabled = true) {
   });
 }
 
-export function usePoleLive(id: string, enabled = true) {
+/** Live state of one pole; poll faster (`fast`) while waiting for a command's answer. */
+export function usePoleLive(id: string, enabled = true, fast = false) {
   return useQuery({
     queryKey: ['control', 'pole-live', id],
     queryFn: () => api.request<PoleLiveDto>(`/v1/poles/${id}/live`),
-    refetchInterval: 15_000,
+    refetchInterval: fast ? 3_000 : 15_000,
     enabled,
+  });
+}
+
+/** Every pole in a zone (first 100), refreshed like the rest of the live screens. */
+export function useZonePoles(zoneId: string) {
+  return useQuery({
+    queryKey: ['control', 'zone-poles', zoneId],
+    queryFn: () => api.page<PoleDto>('/v1/poles', { query: { zoneId, pageSize: 100 } }),
+    refetchInterval: LIVE,
+    enabled: Boolean(zoneId),
   });
 }
 

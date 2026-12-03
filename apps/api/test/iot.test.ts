@@ -91,6 +91,46 @@ describe('IoT ingestion', () => {
     expect(await prisma.deviceReading.count({ where: { deviceId: device!.id } })).toBe(1);
   });
 
+  it('shows the full meter and sensor reading on the live view', async () => {
+    const { pole, device } = await city.makePole();
+    const reading = telemetry({ dim: 70 });
+    await ingestService.handle(city.tenant.slug, device!.deviceId, 'telemetry' as never, {
+      ...reading,
+      electrical: { ...reading.electrical, powerFactor: 0.94 },
+      environment: { motionDetected: true, ambientLux: 3.5, isDark: true },
+    });
+    const live = await request(app).get(`/api/v1/poles/${pole.id}/live`).set(city.auth);
+    expect(live.status).toBe(200);
+    expect(live.body.data.device).toMatchObject({
+      voltageV: 231,
+      currentA: 0.42,
+      powerW: 92,
+      energyWh: 1500,
+      powerFactor: 0.94,
+      ambientLux: 3.5,
+      motionDetected: true,
+      isDark: true,
+      uptimeSec: 60,
+    });
+    expect(live.body.data.readings[0]).toMatchObject({ currentA: 0.42, energyWh: 1500 });
+
+    // A controller without the optional sensors reports nothing rather than zero.
+    const plain = await city.makePole();
+    await ingestService.handle(
+      city.tenant.slug,
+      plain.device!.deviceId,
+      'telemetry' as never,
+      telemetry(),
+    );
+    const bare = await request(app).get(`/api/v1/poles/${plain.pole.id}/live`).set(city.auth);
+    expect(bare.body.data.device).toMatchObject({
+      powerFactor: null,
+      ambientLux: null,
+      isDark: null,
+      motionDetected: false,
+    });
+  });
+
   it('drops messages from unknown controllers or the wrong city', async () => {
     const { device } = await city.makePole();
     const other = await createTenant();

@@ -39,6 +39,7 @@ export default function AppLayout() {
       {/* Control-room side (municipal admins and operators). */}
       <Stack.Screen name="control" options={{ headerShown: false }} />
       <Stack.Screen name="manage/pole/[id]" options={{ title: m.control.pole.title }} />
+      <Stack.Screen name="manage/zone/[id]" options={{ title: m.control.zone.title }} />
       <Stack.Screen name="manage/new-job" options={{ title: m.control.newJob.title }} />
       <Stack.Screen name="manage/team" options={{ title: m.control.team.title }} />
       <Stack.Screen name="manage/technician/[id]" options={{ title: m.control.technician.title }} />

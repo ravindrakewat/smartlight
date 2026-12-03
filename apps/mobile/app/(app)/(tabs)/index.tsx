@@ -123,7 +123,9 @@ export default function HomeScreen() {
             <Icon name="bulb" size={24} color={colors.lampCore} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.appName}>{m.appName}</Text>
+            <Text style={styles.appName} numberOfLines={2}>
+              {m.appName}
+            </Text>
             <Text style={styles.hello} numberOfLines={1}>
               {user ? `${m.home.hello}, ${user.name}` : ''}
             </Text>
@@ -149,14 +151,17 @@ export default function HomeScreen() {
               {city || m.appName}
             </Text>
             <Text style={styles.tagline}>{m.home.tagline}</Text>
-          </View>
-          <View style={[styles.statusPill, !online && { backgroundColor: colors.danger }]}>
-            <View
-              style={[styles.statusDot, { backgroundColor: online ? '#4ade80' : colors.onPrimary }]}
-            />
-            <Text style={styles.statusText}>
-              {health.isPending ? m.common.loading : online ? m.home.online : m.home.offline}
-            </Text>
+            <View style={[styles.statusPill, !online && { backgroundColor: colors.danger }]}>
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: online ? colors.live : colors.onPrimary },
+                ]}
+              />
+              <Text style={styles.statusText}>
+                {health.isPending ? m.common.loading : online ? m.home.online : m.home.offline}
+              </Text>
+            </View>
           </View>
         </View>
       </View>
@@ -248,16 +253,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  appName: { fontSize: 20, fontWeight: '800', color: colors.onNavy },
+  appName: { fontSize: 18, fontWeight: '800', color: colors.onNavy },
   hello: { fontSize: 14, color: colors.onNavyMuted },
   hero: { borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.navySoft },
   heroText: { position: 'absolute', left: spacing.lg, top: spacing.md, right: spacing.lg },
   city: { fontSize: 30, fontWeight: '900', color: colors.onNavy },
   tagline: { fontSize: 14, color: colors.onNavyMuted },
   statusPill: {
-    position: 'absolute',
-    right: spacing.md,
-    bottom: spacing.md,
+    alignSelf: 'flex-start',
+    marginTop: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

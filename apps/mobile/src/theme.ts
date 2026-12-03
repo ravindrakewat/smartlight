@@ -33,7 +33,24 @@ export const colors = {
   navyAccent: '#7cb3ff',
   lamp: '#fde68a',
   lampCore: '#fbbf24',
+  lampOff: '#3b4660',
+  live: '#4ade80',
 } as const;
+
+/**
+ * Colours a lamp can be previewed in on the pole screen. Screen only: the
+ * controllers drive a single-colour LED and are never sent a colour.
+ */
+export const LAMP_PREVIEW = {
+  warm: '#ffc46b',
+  day: '#ffe9a8',
+  cool: '#dbeafe',
+  red: '#f87171',
+  green: '#4ade80',
+  blue: '#60a5fa',
+  purple: '#c084fc',
+} as const;
+export type LampPreview = keyof typeof LAMP_PREVIEW;
 
 export type ToneName = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 

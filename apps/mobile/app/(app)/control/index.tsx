@@ -2,20 +2,20 @@ import { REPORT_PERIODS, type HealthCheckData } from '@smart-light/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActionTile,
   Figure,
   MiniColumns,
   Panel,
-  PillGroup,
   SegmentBar,
   Shortcut,
   useNumber,
   type Segment,
 } from '../../../src/components/control';
 import { HeaderButton, Icon, NightStreet } from '../../../src/components/kit';
+import { Segmented } from '../../../src/components/smart';
 import { Message } from '../../../src/components/ui';
 import { useI18n, useRelativeTime } from '../../../src/i18n';
 import { api } from '../../../src/lib/api';
@@ -32,6 +32,8 @@ import { useSession } from '../../../src/lib/session';
 import { colors, radius, spacing } from '../../../src/theme';
 
 const PERIODS = REPORT_PERIODS.filter((days) => days <= 90);
+/** Zones listed before "show all": the ones with the most trouble first. */
+const ZONES_SHOWN = 5;
 
 /** The city at a glance: lights, money-relevant numbers, and what needs a decision. */
 export default function OverviewScreen() {
@@ -43,6 +45,7 @@ export default function OverviewScreen() {
   const number = useNumber();
   const { user } = useSession();
   const [days, setDays] = useState<number>(30);
+  const [allZones, setAllZones] = useState(false);
 
   const summary = useCitySummary();
   const report = useCityReport(days);
@@ -88,6 +91,11 @@ export default function OverviewScreen() {
   }));
   const faultsTotal = faultPoints.reduce((sum, point) => sum + point.value, 0);
 
+  const zones = [...(summary.data?.zones ?? [])].sort(
+    (a, b) => b.fault + b.offline - (a.fault + a.offline) || a.name.localeCompare(b.name),
+  );
+  const visibleZones = allZones ? zones : zones.slice(0, ZONES_SHOWN);
+
   const city = user?.tenant ? (locale === 'hi' ? user.tenant.nameHi : user.tenant.name) : '';
   const online = health.isSuccess;
   const refreshing = summary.isRefetching || report.isRefetching || jobs.isRefetching;
@@ -113,7 +121,9 @@ export default function OverviewScreen() {
             <Icon name="bulb" size={24} color={colors.lampCore} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.appName}>{m.appName}</Text>
+            <Text style={styles.appName} numberOfLines={2}>
+              {m.appName}
+            </Text>
             <Text style={styles.hello} numberOfLines={1}>
               {user ? `${messages.home.hello}, ${user.name}` : ''}
             </Text>
@@ -142,7 +152,7 @@ export default function OverviewScreen() {
                 <View
                   style={[
                     styles.statusDot,
-                    { backgroundColor: online ? '#4ade80' : colors.onPrimary },
+                    { backgroundColor: online ? colors.live : colors.onPrimary },
                   ]}
                 />
                 <Text style={styles.statusText}>
@@ -279,7 +289,7 @@ export default function OverviewScreen() {
         </Panel>
 
         <Panel title={m.overview.performance}>
-          <PillGroup<number>
+          <Segmented<number>
             label={m.overview.performance}
             value={days}
             onChange={setDays}
@@ -340,7 +350,9 @@ export default function OverviewScreen() {
                   ? m.overview.noFaults
                   : format(m.overview.faultsTotal, { count: number(faultsTotal) })}
               </Text>
-              <MiniColumns points={faultPoints} label={m.overview.faultsWeek} tone="danger" />
+              {faultsTotal > 0 ? (
+                <MiniColumns points={faultPoints} label={m.overview.faultsWeek} tone="danger" />
+              ) : null}
             </>
           ) : (
             <Text style={styles.muted}>{messages.common.loading}</Text>
@@ -351,8 +363,16 @@ export default function OverviewScreen() {
           title={m.overview.zones}
           action={{ label: m.overview.allZones, onPress: () => router.push('/control/remote') }}
         >
-          {(summary.data?.zones ?? []).map((zone) => (
-            <View key={zone.id} style={styles.zone}>
+          {visibleZones.map((zone) => (
+            <Pressable
+              key={zone.id}
+              accessibilityRole="button"
+              accessibilityHint={format(m.overview.openZone, { name: zone.name })}
+              onPress={() =>
+                router.push({ pathname: '/manage/zone/[id]', params: { id: zone.id } })
+              }
+              style={({ pressed }) => [styles.zone, pressed && { opacity: 0.7 }]}
+            >
               <View style={styles.zoneHead}>
                 <Text style={styles.zoneName} numberOfLines={1}>
                   {zone.name}
@@ -363,6 +383,7 @@ export default function OverviewScreen() {
                     total: number(zone.total),
                   })}
                 </Text>
+                <Icon name="chevron-forward" size={18} color={colors.muted} />
               </View>
               <SegmentBar
                 height={10}
@@ -404,8 +425,26 @@ export default function OverviewScreen() {
                     .join(' · ')}
                 </Text>
               ) : null}
-            </View>
+            </Pressable>
           ))}
+          {zones.length > ZONES_SHOWN ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setAllZones((value) => !value)}
+              style={styles.more}
+            >
+              <Text style={styles.moreText}>
+                {allZones
+                  ? m.overview.showFewerZones
+                  : format(m.overview.showAllZones, { count: number(zones.length) })}
+              </Text>
+              <Icon
+                name={allZones ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={colors.primary}
+              />
+            </Pressable>
+          ) : null}
           {summary.isPending ? <Text style={styles.muted}>{messages.common.loading}</Text> : null}
         </Panel>
       </View>
@@ -431,7 +470,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  appName: { fontSize: 20, fontWeight: '800', color: colors.onNavy },
+  appName: { fontSize: 18, fontWeight: '800', color: colors.onNavy },
   hello: { fontSize: 14, color: colors.onNavyMuted },
   hero: { borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.navySoft },
   heroText: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
@@ -463,8 +502,18 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  zoneHead: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  zoneHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   zoneName: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.foreground },
   zoneLine: { fontSize: 13, color: colors.muted },
   zoneIssues: { fontSize: 13, fontWeight: '700', color: colors.danger },
+  more: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  moreText: { fontSize: 15, fontWeight: '800', color: colors.primary },
 });
