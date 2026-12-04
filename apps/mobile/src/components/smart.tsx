@@ -23,9 +23,9 @@ import { NATIVE_DRIVER, useBreath, useGrow, useReducedMotion } from './motion';
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
- * A street lamp seen from below: a glow whose strength follows the brightness, a
- * bright core, and an icon when the lamp is faulty or unreachable. Decorative; the
- * screen always says the same thing in text.
+ * A street-light pole: post, arm and lamp head, with a cone of light and a pool on the
+ * ground whose strength follows the brightness, and an icon when the lamp is faulty or
+ * unreachable. Decorative; the screen always says the same thing in text.
  */
 export function LampGlyph({
   on,
@@ -40,11 +40,10 @@ export function LampGlyph({
   color?: string;
   size?: number;
   badge?: { icon: IconName; tone: ToneName };
-  /** Let the glow breathe slowly while lit (big lamps only; grids keep still). */
+  /** Let the light breathe slowly while lit (big poles only; grids keep still). */
   breathe?: boolean;
 }) {
   const strength = on ? 0.25 + (clamp(level, 0, 100) / 100) * 0.75 : 0;
-  const core = size * 0.36;
   const reduced = useReducedMotion();
   // Starts dark and warms up to the real brightness, like a lamp switching on.
   const power = useRef(new Animated.Value(0)).current;
@@ -63,47 +62,121 @@ export function LampGlyph({
     return () => animation.stop();
   }, [power, strength, reduced]);
   const breath = useBreath(on && breathe);
-  const halo = Animated.multiply(
+  const glow = Animated.multiply(
     power,
-    breath.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }),
+    breath.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
   );
+
+  // Geometry, all relative to the square box.
+  const postX = size * 0.3;
+  const postW = Math.max(3, size * 0.05);
+  const top = size * 0.1;
+  const armH = Math.max(2, size * 0.035);
+  const headW = size * 0.26;
+  const headH = Math.max(4, size * 0.075);
+  const headX = size * 0.5;
+  const headCenter = headX + headW / 2;
+  const coneTop = top + headH;
+  const coneH = size * 0.9 - coneTop;
+  const coneHalf = size * 0.24;
+  const halo = size * 0.34;
+  const pool = size * 0.62;
+
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: size, height: size }}
     >
+      {/* Light on the ground */}
       <Animated.View
-        style={[
-          styles.glow,
-          { width: size, height: size, borderRadius: size / 2, backgroundColor: color },
-          {
-            opacity: Animated.multiply(halo, 0.22),
-            transform: [
-              { scale: breath.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.04] }) },
-            ],
-          },
-        ]}
+        style={{
+          position: 'absolute',
+          left: headCenter - pool / 2,
+          top: size * 0.86,
+          width: pool,
+          height: size * 0.09,
+          borderRadius: pool / 2,
+          backgroundColor: color,
+          opacity: Animated.multiply(glow, 0.45),
+        }}
       />
+      {/* Cone of light under the head */}
       <Animated.View
+        style={{
+          position: 'absolute',
+          left: headCenter - coneHalf,
+          top: coneTop,
+          width: 0,
+          height: 0,
+          borderLeftWidth: coneHalf,
+          borderRightWidth: coneHalf,
+          borderBottomWidth: coneH,
+          borderLeftColor: 'transparent',
+          borderRightColor: 'transparent',
+          borderBottomColor: color,
+          opacity: Animated.multiply(glow, 0.3),
+        }}
+      />
+      {/* Halo round the head */}
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: headCenter - halo / 2,
+          top: top + headH / 2 - halo / 2,
+          width: halo,
+          height: halo,
+          borderRadius: halo / 2,
+          backgroundColor: color,
+          opacity: Animated.multiply(glow, 0.35),
+          transform: [
+            { scale: breath.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.1] }) },
+          ],
+        }}
+      />
+      {/* Post with a base */}
+      <View
         style={[
-          styles.glow,
-          {
-            width: size * 0.7,
-            height: size * 0.7,
-            borderRadius: size * 0.35,
-            backgroundColor: color,
-          },
-          { opacity: Animated.multiply(power, 0.4) },
+          styles.post,
+          { left: postX, top, width: postW, height: size * 0.9 - top, borderRadius: postW / 2 },
         ]}
       />
       <View
+        style={[
+          styles.post,
+          {
+            left: postX - postW,
+            top: size * 0.86,
+            width: postW * 3,
+            height: Math.max(3, size * 0.04),
+            borderRadius: 2,
+          },
+        ]}
+      />
+      {/* Arm out to the head */}
+      <View
+        style={[
+          styles.post,
+          {
+            left: postX,
+            top: top - armH / 2 + headH / 2,
+            width: headX - postX + headW * 0.2,
+            height: armH,
+            borderRadius: armH / 2,
+          },
+        ]}
+      />
+      {/* Lamp head: dark when off, the light colour when on */}
+      <View
         style={{
-          width: core,
-          height: core,
-          borderRadius: core / 2,
+          position: 'absolute',
+          left: headX,
+          top,
+          width: headW,
+          height: headH,
+          borderRadius: headH / 2,
           backgroundColor: colors.lampOff,
-          borderWidth: 3,
+          borderWidth: 1,
           borderColor: on ? colors.onPrimary : colors.navySoft,
           overflow: 'hidden',
         }}
@@ -114,7 +187,7 @@ export function LampGlyph({
             backgroundColor: color,
             opacity: power.interpolate({
               inputRange: [0, 0.25, 1],
-              outputRange: [0, 0.7, 1],
+              outputRange: [0, 0.75, 1],
               extrapolate: 'clamp',
             }),
           }}
@@ -189,7 +262,7 @@ export function LevelSlider({
         </View>
         <View
           pointerEvents="none"
-          style={[styles.thumb, { left: Math.max(0, share * width - THUMB / 2) }]}
+          style={[styles.thumb, { left: Math.max(0, share * (width - THUMB)) }]}
         />
       </View>
       <StepButton icon="add" label={`${label} +`} onPress={() => nudge(1)} disabled={disabled} />
@@ -430,11 +503,11 @@ export function MeterTile({
 }
 
 const styles = StyleSheet.create({
-  glow: { position: 'absolute' },
+  post: { position: 'absolute', backgroundColor: '#8b98b0' },
   lampBadge: {
     position: 'absolute',
-    right: '18%',
-    bottom: '18%',
+    right: '4%',
+    top: '26%',
     width: 28,
     height: 28,
     borderRadius: 14,
