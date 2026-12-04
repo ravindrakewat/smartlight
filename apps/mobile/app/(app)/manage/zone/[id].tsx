@@ -1,9 +1,10 @@
 import type { PoleDto } from '@smart-light/shared';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Panel, SegmentBar, useNumber } from '../../../../src/components/control';
 import { ChipRow, Icon } from '../../../../src/components/kit';
+import { PressScale, Reveal } from '../../../../src/components/motion';
 import { LampGlyph } from '../../../../src/components/smart';
 import { AppButton, Message } from '../../../../src/components/ui';
 import { useI18n } from '../../../../src/i18n';
@@ -107,9 +108,10 @@ export default function ZoneScreen() {
         {poles.data && shown.length === 0 ? <Text style={styles.muted}>{z.empty}</Text> : null}
 
         <View style={styles.grid}>
-          {shown.map((pole) => (
+          {shown.map((pole, index) => (
             <PoleTile
               key={pole.id}
+              index={index}
               pole={pole}
               onPress={() =>
                 router.push({ pathname: '/manage/pole/[id]', params: { id: pole.id } })
@@ -125,39 +127,44 @@ export default function ZoneScreen() {
   );
 }
 
-function PoleTile({ pole, onPress }: { pole: PoleDto; onPress: () => void }) {
+function PoleTile({ pole, index, onPress }: { pole: PoleDto; index: number; onPress: () => void }) {
   const { messages } = useI18n();
   const status = pole.lightStatus;
   const on = status === 'ON' || status === 'DIMMED';
   const label = messages.light[status];
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${pole.code}, ${label}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}
-    >
-      <View style={styles.tileLamp}>
-        <LampGlyph
-          on={on}
-          level={status === 'DIMMED' ? 50 : 100}
-          size={64}
-          badge={
-            status === 'FAULT'
-              ? { icon: 'warning', tone: 'danger' }
-              : status === 'OFFLINE'
-                ? { icon: 'cloud-offline', tone: 'warning' }
-                : undefined
-          }
-        />
-      </View>
-      <Text style={styles.code} numberOfLines={1}>
-        {pole.code}
-      </Text>
-      <Text style={[styles.status, { color: tones[TONES[status]].fg }]} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
+    <Reveal index={index} style={styles.tileOuter}>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityLabel={`${pole.code}, ${label}`}
+        onPress={onPress}
+        scaleTo={0.92}
+        style={styles.tile}
+        pressedStyle={{ borderColor: colors.primary }}
+      >
+        <View style={styles.tileLamp}>
+          <LampGlyph
+            on={on}
+            level={status === 'DIMMED' ? 50 : 100}
+            size={64}
+            breathe={false}
+            badge={
+              status === 'FAULT'
+                ? { icon: 'warning', tone: 'danger' }
+                : status === 'OFFLINE'
+                  ? { icon: 'cloud-offline', tone: 'warning' }
+                  : undefined
+            }
+          />
+        </View>
+        <Text style={styles.code} numberOfLines={1}>
+          {pole.code}
+        </Text>
+        <Text style={[styles.status, { color: tones[TONES[status]].fg }]} numberOfLines={1}>
+          {label}
+        </Text>
+      </PressScale>
+    </Reveal>
   );
 }
 
@@ -167,10 +174,8 @@ const styles = StyleSheet.create({
   muted: { fontSize: 14, color: colors.muted },
   chips: { marginHorizontal: -spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  tileOuter: { flexBasis: '31%', flexGrow: 1, maxWidth: '33%' },
   tile: {
-    flexBasis: '31%',
-    flexGrow: 1,
-    maxWidth: '33%',
     alignItems: 'center',
     gap: 2,
     paddingBottom: spacing.sm,

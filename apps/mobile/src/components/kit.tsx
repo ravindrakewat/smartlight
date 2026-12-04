@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import {
   Alert,
+  Animated,
+  Easing,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, MIN_TOUCH, radius, shadow, spacing, tones, type ToneName } from '../theme';
+import { NATIVE_DRIVER, PressScale, useBreath, useReducedMotion } from './motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -165,20 +168,21 @@ export function StatTile({
     </>
   );
   return onPress ? (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityState={{ selected: Boolean(selected) }}
       accessibilityLabel={`${label}: ${value}`}
       onPress={onPress}
-      style={({ pressed }) => [
+      outerStyle={[kit.statOuter, style]}
+      style={[
         kit.stat,
-        selected && { borderColor: colors.primary, borderWidth: 2 },
-        pressed && { opacity: 0.85 },
-        style,
+        { borderLeftWidth: 4, borderLeftColor: tones[tone].fg },
+        selected && { borderColor: colors.primary, borderWidth: 2, borderLeftWidth: 4 },
       ]}
+      pressedStyle={{ backgroundColor: tones[tone].bg }}
     >
       {body}
-    </Pressable>
+    </PressScale>
   ) : (
     <View style={[kit.stat, style]}>{body}</View>
   );
@@ -386,18 +390,53 @@ export function NightStreet({ lit = 7, height = 92 }: { lit?: number; height?: n
         <View style={kit.streetLine} />
       </View>
       <View style={kit.streetPoles}>
-        {Array.from({ length: 7 }, (_, index) => {
-          const scale = 0.55 + index * 0.075;
-          const on = index < lit;
-          return (
-            <View key={index} style={[kit.poleSlot, { transform: [{ scale }] }]}>
-              {on ? <View style={kit.cone} /> : null}
-              <View style={[kit.lampHead, { backgroundColor: on ? colors.lampCore : '#3b4660' }]} />
-              <View style={kit.poleBody} />
-            </View>
-          );
-        })}
+        {Array.from({ length: 7 }, (_, index) => (
+          <StreetLamp key={index} index={index} on={index < lit} />
+        ))}
       </View>
+    </View>
+  );
+}
+
+/** One pole of the night street: lights up in turn, then its cone glows softly. */
+function StreetLamp({ index, on }: { index: number; on: boolean }) {
+  const reduced = useReducedMotion();
+  const light = useRef(new Animated.Value(0)).current;
+  const breath = useBreath(on, 2600 + index * 230);
+  useEffect(() => {
+    const target = on ? 1 : 0;
+    if (reduced) {
+      light.setValue(target);
+      return;
+    }
+    const animation = Animated.timing(light, {
+      toValue: target,
+      duration: 380,
+      delay: on ? 250 + index * 140 : 0,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: NATIVE_DRIVER,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [light, on, index, reduced]);
+  const scale = 0.55 + index * 0.075;
+  return (
+    <View style={[kit.poleSlot, { transform: [{ scale }] }]}>
+      <Animated.View
+        style={[
+          kit.cone,
+          {
+            opacity: Animated.multiply(
+              light,
+              breath.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
+            ),
+          },
+        ]}
+      />
+      <View style={[kit.lampHead, { backgroundColor: colors.lampOff }]}>
+        <Animated.View style={[kit.lampHeadLit, { opacity: light }]} />
+      </View>
+      <View style={kit.poleBody} />
     </View>
   );
 }
@@ -434,6 +473,7 @@ export const kit = StyleSheet.create({
     borderColor: colors.navy,
   },
   badgeDotText: { color: colors.onPrimary, fontSize: 11, fontWeight: '800' },
+  statOuter: { flex: 1, minWidth: 150 },
   stat: {
     flex: 1,
     minWidth: 150,
@@ -529,6 +569,7 @@ export const kit = StyleSheet.create({
     borderRightColor: 'transparent',
     borderBottomColor: 'rgba(253, 230, 138, 0.28)',
   },
-  lampHead: { width: 16, height: 5, borderRadius: 3, marginLeft: 10 },
+  lampHead: { width: 16, height: 5, borderRadius: 3, marginLeft: 10, overflow: 'hidden' },
+  lampHeadLit: { flex: 1, backgroundColor: colors.lampCore },
   poleBody: { width: 3, height: 52, backgroundColor: '#8b98b0', borderRadius: 2 },
 });

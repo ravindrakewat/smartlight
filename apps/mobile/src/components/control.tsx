@@ -1,8 +1,17 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useI18n } from '../i18n';
 import { colors, MIN_TOUCH, radius, shadow, spacing, tones, type ToneName } from '../theme';
 import { Icon, IconCircle, type IconName } from './kit';
+import { PressScale, useGrow } from './motion';
 
 /** Numbers with Indian digit grouping in the current language. */
 export function useNumber(): (value: number, digits?: number) => string {
@@ -77,6 +86,7 @@ export function SegmentBar({
   label: string;
 }) {
   const number = useNumber();
+  const grow = useGrow(900);
   const total = segments.reduce((sum, segment) => sum + segment.value, 0);
   const visible = segments.filter((segment) => segment.value > 0);
   return (
@@ -91,17 +101,24 @@ export function SegmentBar({
         {total === 0 ? (
           <View style={{ flex: 1, backgroundColor: colors.surfaceSubtle }} />
         ) : (
-          visible.map((segment) => (
-            <View
-              key={segment.key}
-              style={{
-                flexGrow: segment.value,
-                flexBasis: 0,
-                minWidth: 4,
-                backgroundColor: tones[segment.tone].fg,
-              }}
-            />
-          ))
+          <Animated.View
+            style={[
+              styles.barFill,
+              { width: grow.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
+            ]}
+          >
+            {visible.map((segment) => (
+              <View
+                key={segment.key}
+                style={{
+                  flexGrow: segment.value,
+                  flexBasis: 0,
+                  minWidth: 4,
+                  backgroundColor: tones[segment.tone].fg,
+                }}
+              />
+            ))}
+          </Animated.View>
         )}
       </View>
       {legend ? (
@@ -134,6 +151,7 @@ export function MiniColumns({
   tone?: ToneName;
 }) {
   const number = useNumber();
+  const grow = useGrow(800);
   const max = Math.max(1, ...points.map((point) => point.value));
   return (
     <View
@@ -149,13 +167,15 @@ export function MiniColumns({
           <View key={point.key} style={styles.column}>
             <Text style={styles.columnValue}>{number(point.value)}</Text>
             <View style={styles.columnTrack}>
-              <View
+              <Animated.View
                 style={[
                   styles.columnFill,
                   {
                     height: `${Math.max(point.value > 0 ? 8 : 0, share * 100)}%`,
                     backgroundColor: tones[tone].fg,
                     opacity: point.value === max && point.value > 0 ? 1 : 0.55,
+                    transformOrigin: 'bottom',
+                    transform: [{ scaleY: grow }],
                   },
                 ]}
               />
@@ -187,12 +207,14 @@ export function ActionTile({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${label}: ${value}`}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.tile, pressed && { opacity: 0.85 }, style]}
+      outerStyle={[styles.tileOuter, style]}
+      style={[styles.tile, { borderTopColor: tones[tone].fg }]}
+      pressedStyle={{ backgroundColor: tones[tone].bg }}
     >
       <View style={styles.tileTop}>
         <IconCircle name={icon} tone={tone} size={36} />
@@ -204,7 +226,7 @@ export function ActionTile({
         </Text>
         {onPress ? <Icon name="chevron-forward" size={16} color={colors.muted} /> : null}
       </View>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -244,16 +266,18 @@ export function Shortcut({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.shortcut, pressed && { opacity: 0.7 }]}
+      scaleTo={0.9}
+      outerStyle={{ flex: 1 }}
+      style={styles.shortcut}
     >
       <IconCircle name={icon} tone={tone} size={52} />
       <Text style={styles.shortcutLabel} numberOfLines={2}>
         {label}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -347,8 +371,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     overflow: 'hidden',
     gap: 2,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceSubtle,
   },
+  barFill: { flexDirection: 'row', gap: 2, height: '100%', backgroundColor: colors.surface },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: 4 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
@@ -367,12 +392,12 @@ const styles = StyleSheet.create({
   },
   columnFill: { width: '100%', borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   columnLabel: { fontSize: 12, color: colors.muted },
+  tileOuter: { flexBasis: '47%', flexGrow: 1 },
   tile: {
-    flexBasis: '47%',
-    flexGrow: 1,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
+    borderTopWidth: 4,
     borderColor: colors.border,
     padding: spacing.md,
     gap: 2,

@@ -3,8 +3,10 @@
  * a one-row segmented control and a 24-hour power chart. Built from React Native
  * primitives only (no extra dependencies), and usable on the web build too.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Pressable,
   StyleSheet,
   Text,
@@ -13,9 +15,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { colors, MIN_TOUCH, radius, spacing, tones, type ToneName } from '../theme';
+import { colors, MIN_TOUCH, radius, shadow, spacing, tones, type ToneName } from '../theme';
 import { useNumber } from './control';
 import { Icon, type IconName } from './kit';
+import { NATIVE_DRIVER, useBreath, useGrow, useReducedMotion } from './motion';
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -30,50 +33,93 @@ export function LampGlyph({
   color = colors.lampCore,
   size = 120,
   badge,
+  breathe = true,
 }: {
   on: boolean;
   level?: number;
   color?: string;
   size?: number;
   badge?: { icon: IconName; tone: ToneName };
+  /** Let the glow breathe slowly while lit (big lamps only; grids keep still). */
+  breathe?: boolean;
 }) {
   const strength = on ? 0.25 + (clamp(level, 0, 100) / 100) * 0.75 : 0;
   const core = size * 0.36;
+  const reduced = useReducedMotion();
+  // Starts dark and warms up to the real brightness, like a lamp switching on.
+  const power = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) {
+      power.setValue(strength);
+      return;
+    }
+    const animation = Animated.timing(power, {
+      toValue: strength,
+      duration: 650,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: NATIVE_DRIVER,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [power, strength, reduced]);
+  const breath = useBreath(on && breathe);
+  const halo = Animated.multiply(
+    power,
+    breath.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }),
+  );
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
     >
-      {on ? (
-        <>
-          <View
-            style={[
-              styles.glow,
-              { width: size, height: size, borderRadius: size / 2 },
-              { backgroundColor: color, opacity: strength * 0.18 },
-            ]}
-          />
-          <View
-            style={[
-              styles.glow,
-              { width: size * 0.7, height: size * 0.7, borderRadius: size * 0.35 },
-              { backgroundColor: color, opacity: strength * 0.35 },
-            ]}
-          />
-        </>
-      ) : null}
+      <Animated.View
+        style={[
+          styles.glow,
+          { width: size, height: size, borderRadius: size / 2, backgroundColor: color },
+          {
+            opacity: Animated.multiply(halo, 0.22),
+            transform: [
+              { scale: breath.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.04] }) },
+            ],
+          },
+        ]}
+      />
+      <Animated.View
+        style={[
+          styles.glow,
+          {
+            width: size * 0.7,
+            height: size * 0.7,
+            borderRadius: size * 0.35,
+            backgroundColor: color,
+          },
+          { opacity: Animated.multiply(power, 0.4) },
+        ]}
+      />
       <View
         style={{
           width: core,
           height: core,
           borderRadius: core / 2,
-          backgroundColor: on ? color : colors.lampOff,
-          opacity: on ? 0.55 + strength * 0.45 : 1,
+          backgroundColor: colors.lampOff,
           borderWidth: 3,
           borderColor: on ? colors.onPrimary : colors.navySoft,
+          overflow: 'hidden',
         }}
-      />
+      >
+        <Animated.View
+          style={{
+            flex: 1,
+            backgroundColor: color,
+            opacity: power.interpolate({
+              inputRange: [0, 0.25, 1],
+              outputRange: [0, 0.7, 1],
+              extrapolate: 'clamp',
+            }),
+          }}
+        />
+      </View>
       {badge ? (
         <View style={[styles.lampBadge, { backgroundColor: tones[badge.tone].fg }]}>
           <Icon name={badge.icon} size={16} color={colors.onPrimary} />
@@ -152,6 +198,8 @@ export function LevelSlider({
 }
 
 const THUMB = 28;
+const SEGMENT_PAD = 4;
+const SEGMENT_GAP = 4;
 
 function StepButton({
   icon,
@@ -191,12 +239,45 @@ export function Segmented<T extends string | number>({
   label: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const reduced = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  );
+  const count = Math.max(1, options.length);
+  const segmentWidth =
+    width > 0 ? (width - SEGMENT_PAD * 2 - SEGMENT_GAP * (count - 1)) / count : 0;
+  const target = selectedIndex * (segmentWidth + SEGMENT_GAP);
+  const slide = useRef(new Animated.Value(target)).current;
+  useEffect(() => {
+    if (reduced || segmentWidth === 0) {
+      slide.setValue(target);
+      return;
+    }
+    const animation = Animated.spring(slide, {
+      toValue: target,
+      speed: 18,
+      bounciness: 6,
+      useNativeDriver: NATIVE_DRIVER,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [slide, target, reduced, segmentWidth]);
+
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={[styles.segmented, style]}
     >
+      {segmentWidth > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.segmentThumb, { width: segmentWidth, transform: [{ translateX: slide }] }]}
+        />
+      ) : null}
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -205,7 +286,7 @@ export function Segmented<T extends string | number>({
             accessibilityRole="radio"
             accessibilityState={{ selected }}
             onPress={() => onChange(option.value)}
-            style={[styles.segment, selected && styles.segmentSelected]}
+            style={[styles.segment, selected && width === 0 && styles.segmentSelected]}
           >
             <Text
               numberOfLines={1}
@@ -244,6 +325,7 @@ export function PowerChart({
   columns?: number;
 }) {
   const number = useNumber();
+  const grow = useGrow(800);
   const [picked, setPicked] = useState<number | null>(null);
   const size = Math.max(1, Math.ceil(points.length / columns));
   const buckets: PowerPoint[] = [];
@@ -281,7 +363,7 @@ export function PowerChart({
             importantForAccessibility="no"
             accessibilityElementsHidden
           >
-            <View
+            <Animated.View
               style={[
                 styles.chartBar,
                 {
@@ -290,6 +372,8 @@ export function PowerChart({
                     index === picked || (picked === null && index === buckets.length - 1)
                       ? colors.primary
                       : colors.navyAccent,
+                  transformOrigin: 'bottom',
+                  transform: [{ scaleY: grow }],
                 },
               ]}
             />
@@ -321,14 +405,18 @@ export function MeterTile({
   tone?: ToneName;
 }) {
   return (
-    <View style={styles.meter} accessible accessibilityLabel={`${label}: ${value} ${unit ?? ''}`}>
+    <View
+      style={[styles.meter, { borderLeftColor: tones[tone].fg }]}
+      accessible
+      accessibilityLabel={`${label}: ${value} ${unit ?? ''}`}
+    >
       <View style={styles.meterHead}>
         <Icon name={icon} size={16} color={tones[tone].fg} />
-        <Text style={styles.meterLabel} numberOfLines={1}>
+        <Text style={styles.meterLabel} numberOfLines={2}>
           {label}
         </Text>
       </View>
-      <Text style={styles.meterValue} numberOfLines={1}>
+      <Text style={styles.meterValue} numberOfLines={2}>
         {value}
         {unit && value !== '—' ? <Text style={styles.meterUnit}> {unit}</Text> : null}
       </Text>
@@ -397,6 +485,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   segmentSelected: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  segmentThumb: {
+    position: 'absolute',
+    top: SEGMENT_PAD,
+    bottom: SEGMENT_PAD,
+    left: SEGMENT_PAD,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow,
+    // Elevation would lift the thumb above the labels on Android.
+    elevation: 0,
+  },
   segmentText: { fontSize: 14, fontWeight: '700', color: colors.muted },
   segmentTextSelected: { color: colors.primary, fontWeight: '800' },
   chartHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
@@ -427,6 +528,7 @@ const styles = StyleSheet.create({
     gap: 2,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceSubtle,
+    borderLeftWidth: 4,
   },
   meterHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   meterLabel: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.muted },

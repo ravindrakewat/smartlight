@@ -1,7 +1,7 @@
 import type { HealthCheckData } from '@smart-light/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AlertRow } from '../../../src/components/AlertRow';
 import { JobCard } from '../../../src/components/JobCard';
 import {
@@ -13,6 +13,7 @@ import {
   StatTile,
   type IconName,
 } from '../../../src/components/kit';
+import { PressScale, PulseDot, Reveal } from '../../../src/components/motion';
 import { Message } from '../../../src/components/ui';
 import { useI18n } from '../../../src/i18n';
 import { api } from '../../../src/lib/api';
@@ -152,12 +153,7 @@ export default function HomeScreen() {
             </Text>
             <Text style={styles.tagline}>{m.home.tagline}</Text>
             <View style={[styles.statusPill, !online && { backgroundColor: colors.danger }]}>
-              <View
-                style={[
-                  styles.statusDot,
-                  { backgroundColor: online ? colors.live : colors.onPrimary },
-                ]}
-              />
+              <PulseDot color={online ? colors.live : colors.onPrimary} active={online} />
               <Text style={styles.statusText}>
                 {health.isPending ? m.common.loading : online ? m.home.online : m.home.offline}
               </Text>
@@ -169,7 +165,7 @@ export default function HomeScreen() {
       <View style={styles.body}>
         {jobs.error ? <Message text={m.common.error} /> : null}
 
-        <View style={styles.grid}>
+        <Reveal index={0} style={styles.grid}>
           {tiles.map((tile) => (
             <StatTile
               key={tile.filter}
@@ -181,55 +177,63 @@ export default function HomeScreen() {
               style={styles.gridItem}
             />
           ))}
-        </View>
+        </Reveal>
 
-        <View style={styles.panel}>
+        <Reveal index={1} style={styles.panel}>
           <SectionHeader title={m.home.quick} />
           <View style={styles.actions}>
             {actions.map((action) => (
-              <Pressable
+              <PressScale
                 key={action.label}
                 accessibilityRole="button"
                 onPress={action.onPress}
-                style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}
+                scaleTo={0.9}
+                outerStyle={{ flex: 1 }}
+                style={styles.action}
               >
                 <IconCircle name={action.icon} tone={action.tone} size={56} />
                 <Text style={styles.actionLabel} numberOfLines={2}>
                   {action.label}
                 </Text>
-              </Pressable>
+              </PressScale>
             ))}
           </View>
-        </View>
+        </Reveal>
 
-        <SectionHeader
-          title={m.home.next}
-          action={{ label: m.home.viewAll, onPress: () => router.push('/work') }}
-        />
-        {next ? (
-          <JobCard
-            job={next}
-            onPress={() => router.push({ pathname: '/job/[id]', params: { id: next.id } })}
+        <Reveal index={2} style={styles.section}>
+          <SectionHeader
+            title={m.home.next}
+            action={{ label: m.home.viewAll, onPress: () => router.push('/work') }}
           />
-        ) : jobs.data ? (
-          <Message tone="success" text={m.jobs.empty} />
-        ) : (
-          <Text style={{ color: colors.muted }}>{m.common.loading}</Text>
-        )}
-
-        <SectionHeader
-          title={m.home.recentAlerts}
-          action={{ label: m.home.viewAll, onPress: () => router.push('/alerts') }}
-        />
-        <View style={styles.panel}>
-          {alerts.data?.items.length ? (
-            alerts.data.items.slice(0, 3).map((alert) => <AlertRow key={alert.id} alert={alert} />)
+          {next ? (
+            <JobCard
+              job={next}
+              onPress={() => router.push({ pathname: '/job/[id]', params: { id: next.id } })}
+            />
+          ) : jobs.data ? (
+            <Message tone="success" text={m.jobs.empty} />
           ) : (
-            <Text style={{ color: colors.muted, padding: spacing.sm }}>
-              {alerts.isPending ? m.common.loading : m.alerts.empty}
-            </Text>
+            <Text style={{ color: colors.muted }}>{m.common.loading}</Text>
           )}
-        </View>
+        </Reveal>
+
+        <Reveal index={3} style={styles.section}>
+          <SectionHeader
+            title={m.home.recentAlerts}
+            action={{ label: m.home.viewAll, onPress: () => router.push('/alerts') }}
+          />
+          <View style={styles.panel}>
+            {alerts.data?.items.length ? (
+              alerts.data.items
+                .slice(0, 3)
+                .map((alert) => <AlertRow key={alert.id} alert={alert} />)
+            ) : (
+              <Text style={{ color: colors.muted, padding: spacing.sm }}>
+                {alerts.isPending ? m.common.loading : m.alerts.empty}
+              </Text>
+            )}
+          </View>
+        </Reveal>
       </View>
     </ScrollView>
   );
@@ -270,7 +274,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: '#065f46',
   },
-  statusDot: { width: 9, height: 9, borderRadius: 5 },
+  section: { gap: spacing.lg },
   statusText: { color: colors.onPrimary, fontSize: 13, fontWeight: '800' },
   body: { paddingHorizontal: spacing.lg, marginTop: -40, gap: spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },

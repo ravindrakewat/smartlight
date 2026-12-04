@@ -16,6 +16,7 @@ import {
 } from '../../../src/components/control';
 import { HeaderButton, Icon, NightStreet } from '../../../src/components/kit';
 import { Segmented } from '../../../src/components/smart';
+import { PulseDot, Reveal, useCountUp } from '../../../src/components/motion';
 import { Message } from '../../../src/components/ui';
 import { useI18n, useRelativeTime } from '../../../src/i18n';
 import { api } from '../../../src/lib/api';
@@ -62,6 +63,7 @@ export default function OverviewScreen() {
 
   const poles = summary.data?.poles;
   const share = poles && poles.total > 0 ? Math.round((poles.working / poles.total) * 100) : null;
+  const shownShare = useCountUp(share);
   const segments: Segment[] = poles
     ? [
         { key: 'working', label: m.overview.workingLegend, value: poles.working, tone: 'success' },
@@ -149,12 +151,7 @@ export default function OverviewScreen() {
                 {city || m.appName}
               </Text>
               <View style={[styles.statusPill, !online && { backgroundColor: colors.danger }]}>
-                <View
-                  style={[
-                    styles.statusDot,
-                    { backgroundColor: online ? colors.live : colors.onPrimary },
-                  ]}
-                />
+                <PulseDot color={online ? colors.live : colors.onPrimary} active={online} />
                 <Text style={styles.statusText}>
                   {health.isPending
                     ? messages.common.loading
@@ -165,8 +162,15 @@ export default function OverviewScreen() {
               </View>
             </View>
             <Text style={styles.heroLabel}>{m.overview.working}</Text>
-            <Text style={styles.heroValue}>
-              {share === null ? '—' : format(m.overview.workingShare, { share })}
+            <Text
+              style={styles.heroValue}
+              accessibilityLabel={
+                share === null ? undefined : format(m.overview.workingShare, { share })
+              }
+            >
+              {shownShare === null
+                ? '—'
+                : format(m.overview.workingShare, { share: Math.round(shownShare) })}
             </Text>
             {poles ? (
               <Text style={styles.heroHint}>
@@ -184,269 +188,290 @@ export default function OverviewScreen() {
       <View style={styles.body}>
         {summary.error || report.error ? <Message text={messages.common.error} /> : null}
 
-        <Panel>
-          <SegmentBar segments={segments} label={m.overview.legend} />
-          <View style={styles.figures}>
-            <Figure
-              label={m.overview.load}
-              value={
-                summary.data
-                  ? format(m.overview.kw, { value: number(summary.data.power.currentW / 1000, 1) })
-                  : '—'
-              }
-              hint={
-                summary.data
-                  ? format(m.overview.reporting, {
-                      count: number(summary.data.power.reporting),
-                    })
-                  : undefined
-              }
-            />
-            <Figure
-              label={m.overview.controllers}
-              value={
-                summary.data
-                  ? format(m.overview.controllersValue, {
-                      online: number(summary.data.devices.online),
-                      total: number(summary.data.devices.total),
-                    })
-                  : '—'
-              }
-              hint={
-                summary.dataUpdatedAt
-                  ? format(m.overview.updated, {
-                      time: relative(new Date(summary.dataUpdatedAt).toISOString()),
-                    })
-                  : undefined
-              }
-            />
-          </View>
-        </Panel>
+        <Reveal index={0}>
+          <Panel>
+            <SegmentBar segments={segments} label={m.overview.legend} />
+            <View style={styles.figures}>
+              <Figure
+                label={m.overview.load}
+                value={
+                  summary.data
+                    ? format(m.overview.kw, {
+                        value: number(summary.data.power.currentW / 1000, 1),
+                      })
+                    : '—'
+                }
+                hint={
+                  summary.data
+                    ? format(m.overview.reporting, {
+                        count: number(summary.data.power.reporting),
+                      })
+                    : undefined
+                }
+              />
+              <Figure
+                label={m.overview.controllers}
+                value={
+                  summary.data
+                    ? format(m.overview.controllersValue, {
+                        online: number(summary.data.devices.online),
+                        total: number(summary.data.devices.total),
+                      })
+                    : '—'
+                }
+                hint={
+                  summary.dataUpdatedAt
+                    ? format(m.overview.updated, {
+                        time: relative(new Date(summary.dataUpdatedAt).toISOString()),
+                      })
+                    : undefined
+                }
+              />
+            </View>
+          </Panel>
+        </Reveal>
 
-        <Text accessibilityRole="header" style={styles.sectionTitle}>
-          {m.overview.needsAction}
-        </Text>
-        <View style={styles.grid}>
-          <ActionTile
-            icon="flash"
-            tone="danger"
-            label={m.jobs.filters.action}
-            value={count(needsAction)}
-            onPress={() => openJobs('action')}
-          />
-          <ActionTile
-            icon="person-add"
-            tone="warning"
-            label={m.overview.unassigned}
-            value={count((job) => job.status === 'OPEN')}
-            onPress={() => openJobs('unassigned')}
-          />
-          <ActionTile
-            icon="shield-checkmark"
-            tone="info"
-            label={m.overview.toVerify}
-            value={count((job) => job.status === 'PENDING_VERIFICATION')}
-            onPress={() => openJobs('verify')}
-          />
-          <ActionTile
-            icon="alarm"
-            tone="danger"
-            label={m.overview.overdue}
-            value={count((job) => job.overdue)}
-            onPress={() => openJobs('overdue')}
-          />
-        </View>
-
-        <Panel>
-          <View style={styles.shortcuts}>
-            <Shortcut
-              icon="power"
+        <Reveal index={1} style={styles.section}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            {m.overview.needsAction}
+          </Text>
+          <View style={styles.grid}>
+            <ActionTile
+              icon="flash"
+              tone="danger"
+              label={m.jobs.filters.action}
+              value={count(needsAction)}
+              onPress={() => openJobs('action')}
+            />
+            <ActionTile
+              icon="person-add"
               tone="warning"
-              label={m.overview.switchLights}
-              onPress={() => router.push('/control/remote')}
+              label={m.overview.unassigned}
+              value={count((job) => job.status === 'OPEN')}
+              onPress={() => openJobs('unassigned')}
             />
-            <Shortcut
-              icon="add-circle"
+            <ActionTile
+              icon="shield-checkmark"
               tone="info"
-              label={m.overview.newJob}
-              onPress={() => router.push('/manage/new-job')}
+              label={m.overview.toVerify}
+              value={count((job) => job.status === 'PENDING_VERIFICATION')}
+              onPress={() => openJobs('verify')}
             />
-            {canSeeStaff(user?.role) ? (
+            <ActionTile
+              icon="alarm"
+              tone="danger"
+              label={m.overview.overdue}
+              value={count((job) => job.overdue)}
+              onPress={() => openJobs('overdue')}
+            />
+          </View>
+        </Reveal>
+
+        <Reveal index={2}>
+          <Panel>
+            <View style={styles.shortcuts}>
               <Shortcut
-                icon="people"
-                tone="success"
-                label={m.overview.team}
-                onPress={() => router.push('/manage/team')}
+                icon="power"
+                tone="warning"
+                label={m.overview.switchLights}
+                onPress={() => router.push('/control/remote')}
               />
+              <Shortcut
+                icon="add-circle"
+                tone="info"
+                label={m.overview.newJob}
+                onPress={() => router.push('/manage/new-job')}
+              />
+              {canSeeStaff(user?.role) ? (
+                <Shortcut
+                  icon="people"
+                  tone="success"
+                  label={m.overview.team}
+                  onPress={() => router.push('/manage/team')}
+                />
+              ) : null}
+              <Shortcut
+                icon="bar-chart"
+                tone="neutral"
+                label={m.overview.reports}
+                onPress={() => router.push('/manage/reports')}
+              />
+            </View>
+          </Panel>
+        </Reveal>
+
+        <Reveal index={3}>
+          <Panel title={m.overview.performance}>
+            <Segmented<number>
+              label={m.overview.performance}
+              value={days}
+              onChange={setDays}
+              options={PERIODS.map((value) => ({
+                value,
+                label: format(m.overview.period, { days: value }),
+              }))}
+            />
+            <View style={styles.figures}>
+              <Figure
+                label={m.overview.sla}
+                value={
+                  sla === null || sla === undefined
+                    ? '—'
+                    : format(m.overview.slaValue, { share: Math.round(sla * 100) })
+                }
+              />
+              <Figure
+                label={m.overview.repairTime}
+                value={
+                  work && work.averageRepairHours !== null
+                    ? format(m.overview.hours, { hours: number(work.averageRepairHours, 1) })
+                    : '—'
+                }
+              />
+              <Figure
+                label={m.overview.jobsDone}
+                value={work ? number(work.resolved) : '—'}
+                hint={
+                  work ? format(m.overview.jobsDoneHint, { created: number(work.created) }) : ''
+                }
+              />
+              <Figure
+                label={m.overview.complaints}
+                value={report.data ? number(report.data.complaints.received) : '—'}
+                hint={
+                  report.data
+                    ? format(m.overview.complaintsHint, {
+                        resolved: number(report.data.complaints.resolved),
+                      })
+                    : ''
+                }
+              />
+              <Figure
+                label={m.overview.energy}
+                value={
+                  report.data
+                    ? format(m.overview.kwh, { value: number(report.data.energy.kWh, 1) })
+                    : '—'
+                }
+              />
+            </View>
+          </Panel>
+        </Reveal>
+
+        <Reveal index={4}>
+          <Panel title={m.overview.faultsWeek}>
+            {faultPoints.length ? (
+              <>
+                <Text style={styles.muted}>
+                  {faultsTotal === 0
+                    ? m.overview.noFaults
+                    : format(m.overview.faultsTotal, { count: number(faultsTotal) })}
+                </Text>
+                {faultsTotal > 0 ? (
+                  <MiniColumns points={faultPoints} label={m.overview.faultsWeek} tone="danger" />
+                ) : null}
+              </>
+            ) : (
+              <Text style={styles.muted}>{messages.common.loading}</Text>
+            )}
+          </Panel>
+        </Reveal>
+
+        <Reveal index={5}>
+          <Panel
+            title={m.overview.zones}
+            action={{ label: m.overview.allZones, onPress: () => router.push('/control/remote') }}
+          >
+            {visibleZones.map((zone) => (
+              <Pressable
+                key={zone.id}
+                accessibilityRole="button"
+                accessibilityHint={format(m.overview.openZone, { name: zone.name })}
+                onPress={() =>
+                  router.push({ pathname: '/manage/zone/[id]', params: { id: zone.id } })
+                }
+                style={({ pressed }) => [styles.zone, pressed && { opacity: 0.7 }]}
+              >
+                <View style={styles.zoneHead}>
+                  <Text style={styles.zoneName} numberOfLines={1}>
+                    {zone.name}
+                  </Text>
+                  <Text style={styles.zoneLine}>
+                    {format(m.overview.zoneLine, {
+                      working: number(zone.working),
+                      total: number(zone.total),
+                    })}
+                  </Text>
+                  <Icon name="chevron-forward" size={18} color={colors.muted} />
+                </View>
+                <SegmentBar
+                  height={10}
+                  legend={false}
+                  label={zone.name}
+                  segments={[
+                    {
+                      key: 'working',
+                      label: m.overview.workingLegend,
+                      value: zone.working,
+                      tone: 'success',
+                    },
+                    {
+                      key: 'fault',
+                      label: messages.light.FAULT,
+                      value: zone.fault,
+                      tone: 'danger',
+                    },
+                    {
+                      key: 'offline',
+                      label: messages.light.OFFLINE,
+                      value: zone.offline,
+                      tone: 'warning',
+                    },
+                    {
+                      key: 'unknown',
+                      label: m.overview.noController,
+                      value: zone.unknown,
+                      tone: 'neutral',
+                    },
+                  ]}
+                />
+                {zone.fault > 0 || zone.offline > 0 ? (
+                  <Text style={styles.zoneIssues}>
+                    {[
+                      zone.fault > 0
+                        ? format(m.overview.zoneFaults, { count: number(zone.fault) })
+                        : null,
+                      zone.offline > 0
+                        ? format(m.overview.zoneOffline, { count: number(zone.offline) })
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                ) : null}
+              </Pressable>
+            ))}
+            {zones.length > ZONES_SHOWN ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setAllZones((value) => !value)}
+                style={styles.more}
+              >
+                <Text style={styles.moreText}>
+                  {allZones
+                    ? m.overview.showFewerZones
+                    : format(m.overview.showAllZones, { count: number(zones.length) })}
+                </Text>
+                <Icon
+                  name={allZones ? 'chevron-up' : 'chevron-down'}
+                  size={18}
+                  color={colors.primary}
+                />
+              </Pressable>
             ) : null}
-            <Shortcut
-              icon="bar-chart"
-              tone="neutral"
-              label={m.overview.reports}
-              onPress={() => router.push('/manage/reports')}
-            />
-          </View>
-        </Panel>
-
-        <Panel title={m.overview.performance}>
-          <Segmented<number>
-            label={m.overview.performance}
-            value={days}
-            onChange={setDays}
-            options={PERIODS.map((value) => ({
-              value,
-              label: format(m.overview.period, { days: value }),
-            }))}
-          />
-          <View style={styles.figures}>
-            <Figure
-              label={m.overview.sla}
-              value={
-                sla === null || sla === undefined
-                  ? '—'
-                  : format(m.overview.slaValue, { share: Math.round(sla * 100) })
-              }
-            />
-            <Figure
-              label={m.overview.repairTime}
-              value={
-                work && work.averageRepairHours !== null
-                  ? format(m.overview.hours, { hours: number(work.averageRepairHours, 1) })
-                  : '—'
-              }
-            />
-            <Figure
-              label={m.overview.jobsDone}
-              value={work ? number(work.resolved) : '—'}
-              hint={work ? format(m.overview.jobsDoneHint, { created: number(work.created) }) : ''}
-            />
-            <Figure
-              label={m.overview.complaints}
-              value={report.data ? number(report.data.complaints.received) : '—'}
-              hint={
-                report.data
-                  ? format(m.overview.complaintsHint, {
-                      resolved: number(report.data.complaints.resolved),
-                    })
-                  : ''
-              }
-            />
-            <Figure
-              label={m.overview.energy}
-              value={
-                report.data
-                  ? format(m.overview.kwh, { value: number(report.data.energy.kWh, 1) })
-                  : '—'
-              }
-            />
-          </View>
-        </Panel>
-
-        <Panel title={m.overview.faultsWeek}>
-          {faultPoints.length ? (
-            <>
-              <Text style={styles.muted}>
-                {faultsTotal === 0
-                  ? m.overview.noFaults
-                  : format(m.overview.faultsTotal, { count: number(faultsTotal) })}
-              </Text>
-              {faultsTotal > 0 ? (
-                <MiniColumns points={faultPoints} label={m.overview.faultsWeek} tone="danger" />
-              ) : null}
-            </>
-          ) : (
-            <Text style={styles.muted}>{messages.common.loading}</Text>
-          )}
-        </Panel>
-
-        <Panel
-          title={m.overview.zones}
-          action={{ label: m.overview.allZones, onPress: () => router.push('/control/remote') }}
-        >
-          {visibleZones.map((zone) => (
-            <Pressable
-              key={zone.id}
-              accessibilityRole="button"
-              accessibilityHint={format(m.overview.openZone, { name: zone.name })}
-              onPress={() =>
-                router.push({ pathname: '/manage/zone/[id]', params: { id: zone.id } })
-              }
-              style={({ pressed }) => [styles.zone, pressed && { opacity: 0.7 }]}
-            >
-              <View style={styles.zoneHead}>
-                <Text style={styles.zoneName} numberOfLines={1}>
-                  {zone.name}
-                </Text>
-                <Text style={styles.zoneLine}>
-                  {format(m.overview.zoneLine, {
-                    working: number(zone.working),
-                    total: number(zone.total),
-                  })}
-                </Text>
-                <Icon name="chevron-forward" size={18} color={colors.muted} />
-              </View>
-              <SegmentBar
-                height={10}
-                legend={false}
-                label={zone.name}
-                segments={[
-                  {
-                    key: 'working',
-                    label: m.overview.workingLegend,
-                    value: zone.working,
-                    tone: 'success',
-                  },
-                  { key: 'fault', label: messages.light.FAULT, value: zone.fault, tone: 'danger' },
-                  {
-                    key: 'offline',
-                    label: messages.light.OFFLINE,
-                    value: zone.offline,
-                    tone: 'warning',
-                  },
-                  {
-                    key: 'unknown',
-                    label: m.overview.noController,
-                    value: zone.unknown,
-                    tone: 'neutral',
-                  },
-                ]}
-              />
-              {zone.fault > 0 || zone.offline > 0 ? (
-                <Text style={styles.zoneIssues}>
-                  {[
-                    zone.fault > 0
-                      ? format(m.overview.zoneFaults, { count: number(zone.fault) })
-                      : null,
-                    zone.offline > 0
-                      ? format(m.overview.zoneOffline, { count: number(zone.offline) })
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-              ) : null}
-            </Pressable>
-          ))}
-          {zones.length > ZONES_SHOWN ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setAllZones((value) => !value)}
-              style={styles.more}
-            >
-              <Text style={styles.moreText}>
-                {allZones
-                  ? m.overview.showFewerZones
-                  : format(m.overview.showAllZones, { count: number(zones.length) })}
-              </Text>
-              <Icon
-                name={allZones ? 'chevron-up' : 'chevron-down'}
-                size={18}
-                color={colors.primary}
-              />
-            </Pressable>
-          ) : null}
-          {summary.isPending ? <Text style={styles.muted}>{messages.common.loading}</Text> : null}
-        </Panel>
+            {summary.isPending ? <Text style={styles.muted}>{messages.common.loading}</Text> : null}
+          </Panel>
+        </Reveal>
       </View>
     </ScrollView>
   );
@@ -488,7 +513,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: '#065f46',
   },
-  statusDot: { width: 9, height: 9, borderRadius: 5 },
+  section: { gap: spacing.lg },
   statusText: { color: colors.onPrimary, fontSize: 12, fontWeight: '800' },
   body: { paddingHorizontal: spacing.lg, marginTop: -32, gap: spacing.lg },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.foreground },

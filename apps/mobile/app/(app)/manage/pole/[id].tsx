@@ -27,6 +27,7 @@ import {
   PowerChart,
   Segmented,
 } from '../../../../src/components/smart';
+import { PressScale, PulseDot, Reveal } from '../../../../src/components/motion';
 import { AppButton, Badge, DetailRow, Message } from '../../../../src/components/ui';
 import { useI18n, useRelativeTime } from '../../../../src/i18n';
 import { api } from '../../../../src/lib/api';
@@ -208,7 +209,7 @@ export default function PoleScreen() {
         {data ? (
           <>
             {/* ── Hero: the lamp as it is now ── */}
-            <View style={styles.hero}>
+            <Reveal index={0} style={styles.hero}>
               <View style={styles.heroTop}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.code} accessibilityRole="header">
@@ -222,11 +223,9 @@ export default function PoleScreen() {
                 </View>
                 {data.device ? (
                   <View style={styles.onlinePill}>
-                    <View
-                      style={[
-                        styles.onlineDot,
-                        { backgroundColor: reachable ? colors.live : colors.onNavyMuted },
-                      ]}
+                    <PulseDot
+                      color={reachable ? colors.live : colors.onNavyMuted}
+                      active={reachable}
                     />
                     <Text style={styles.onlineText}>{reachable ? m.online : m.offline}</Text>
                   </View>
@@ -265,327 +264,352 @@ export default function PoleScreen() {
                   </Text>
                 ) : null}
               </View>
-            </View>
+            </Reveal>
 
             {!data.device ? <Message tone="warning" text={s.noController} /> : null}
 
             {/* ── Remote ── */}
             {data.device ? (
-              <Panel title={s.remote}>
-                <View style={styles.powerRow}>
-                  <PowerButton
-                    icon="bulb"
-                    label={s.on}
-                    active={device?.lampOn === true && device.mode === 'manual'}
-                    tone="success"
-                    disabled={control.isPending}
+              <Reveal index={1}>
+                <Panel title={s.remote}>
+                  <View style={styles.powerRow}>
+                    <PowerButton
+                      icon="bulb"
+                      label={s.on}
+                      active={device?.lampOn === true && device.mode === 'manual'}
+                      tone="success"
+                      disabled={control.isPending}
+                      onPress={() =>
+                        send({ action: 'on', dimPercent: dim, durationMinutes: minutes })
+                      }
+                    />
+                    <PowerButton
+                      icon="moon"
+                      label={s.off}
+                      active={device?.lampOn === false && device.mode === 'manual'}
+                      tone="neutral"
+                      disabled={control.isPending}
+                      onPress={() => send({ action: 'off', durationMinutes: minutes })}
+                    />
+                    <PowerButton
+                      icon="time"
+                      label={s.auto}
+                      active={device?.mode === 'auto'}
+                      tone="info"
+                      disabled={control.isPending}
+                      onPress={() => send({ action: 'auto' })}
+                    />
+                  </View>
+
+                  {feedback ? (
+                    <Reveal key={feedback}>
+                      <FeedbackLine kind={feedback} />
+                    </Reveal>
+                  ) : null}
+                  {controlError ? <Message text={controlError} /> : null}
+
+                  <View style={styles.levelHead}>
+                    <Text style={styles.label}>{s.brightness}</Text>
+                    <Text style={styles.levelValue}>{dim}%</Text>
+                  </View>
+                  <LevelSlider value={dim} onChange={setLevel} label={s.brightness} />
+                  <AppButton
+                    label={format(s.apply, { level: dim })}
+                    variant="outline"
+                    loading={control.isPending}
+                    icon={<Icon name="sunny" size={20} color={colors.foreground} />}
                     onPress={() =>
                       send({ action: 'on', dimPercent: dim, durationMinutes: minutes })
                     }
                   />
-                  <PowerButton
-                    icon="moon"
-                    label={s.off}
-                    active={device?.lampOn === false && device.mode === 'manual'}
-                    tone="neutral"
-                    disabled={control.isPending}
-                    onPress={() => send({ action: 'off', durationMinutes: minutes })}
+
+                  <Text style={styles.label}>{s.duration}</Text>
+                  <Segmented
+                    label={s.duration}
+                    value={hours}
+                    onChange={setHours}
+                    options={DURATIONS.map((count) => ({
+                      value: count,
+                      label: format(s.hours, { count }),
+                    }))}
                   />
-                  <PowerButton
-                    icon="time"
-                    label={s.auto}
-                    active={device?.mode === 'auto'}
-                    tone="info"
-                    disabled={control.isPending}
-                    onPress={() => send({ action: 'auto' })}
-                  />
-                </View>
-
-                {feedback ? <FeedbackLine kind={feedback} /> : null}
-                {controlError ? <Message text={controlError} /> : null}
-
-                <View style={styles.levelHead}>
-                  <Text style={styles.label}>{s.brightness}</Text>
-                  <Text style={styles.levelValue}>{dim}%</Text>
-                </View>
-                <LevelSlider value={dim} onChange={setLevel} label={s.brightness} />
-                <AppButton
-                  label={format(s.apply, { level: dim })}
-                  variant="outline"
-                  loading={control.isPending}
-                  icon={<Icon name="sunny" size={20} color={colors.foreground} />}
-                  onPress={() => send({ action: 'on', dimPercent: dim, durationMinutes: minutes })}
-                />
-
-                <Text style={styles.label}>{s.duration}</Text>
-                <Segmented
-                  label={s.duration}
-                  value={hours}
-                  onChange={setHours}
-                  options={DURATIONS.map((count) => ({
-                    value: count,
-                    label: format(s.hours, { count }),
-                  }))}
-                />
-                <Text style={styles.muted}>{s.durationHint}</Text>
-              </Panel>
+                  <Text style={styles.muted}>{s.durationHint}</Text>
+                </Panel>
+              </Reveal>
             ) : null}
 
             {/* ── Colour preview (screen only) ── */}
             {data.device ? (
-              <Panel title={s.colour}>
-                <View
-                  accessibilityRole="radiogroup"
-                  accessibilityLabel={s.colour}
-                  style={styles.swatches}
-                >
-                  {PREVIEWS.map((key) => {
-                    const selected = key === preview;
-                    return (
-                      <Pressable
-                        key={key}
-                        accessibilityRole="radio"
-                        accessibilityLabel={s.colours[key]}
-                        accessibilityState={{ selected }}
-                        onPress={() => setPreview(key)}
-                        style={[styles.swatch, selected && styles.swatchSelected]}
-                      >
-                        <View style={[styles.swatchDot, { backgroundColor: LAMP_PREVIEW[key] }]}>
-                          {selected ? (
-                            <Icon name="checkmark" size={18} color={colors.navy} />
-                          ) : null}
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <Text style={styles.swatchName}>{s.colours[preview]}</Text>
-                <View style={styles.note}>
-                  <Icon name="information-circle" size={18} color={colors.info} />
-                  <Text style={styles.noteText}>{s.colourNote}</Text>
-                </View>
-              </Panel>
+              <Reveal index={2}>
+                <Panel title={s.colour}>
+                  <View
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel={s.colour}
+                    style={styles.swatches}
+                  >
+                    {PREVIEWS.map((key) => {
+                      const selected = key === preview;
+                      return (
+                        <Pressable
+                          key={key}
+                          accessibilityRole="radio"
+                          accessibilityLabel={s.colours[key]}
+                          accessibilityState={{ selected }}
+                          onPress={() => setPreview(key)}
+                          style={[styles.swatch, selected && styles.swatchSelected]}
+                        >
+                          <View style={[styles.swatchDot, { backgroundColor: LAMP_PREVIEW[key] }]}>
+                            {selected ? (
+                              <Icon name="checkmark" size={18} color={colors.navy} />
+                            ) : null}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <Text style={styles.swatchName}>{s.colours[preview]}</Text>
+                  <View style={styles.note}>
+                    <Icon name="information-circle" size={18} color={colors.info} />
+                    <Text style={styles.noteText}>{s.colourNote}</Text>
+                  </View>
+                </Panel>
+              </Reveal>
             ) : null}
 
             {/* ── Smart meter ── */}
             {data.device ? (
-              <Panel title={s.meter}>
-                {stale && lastAt ? (
-                  <Message
-                    tone="warning"
-                    text={`${format(s.stale, { time: relative(lastAt) })}. ${s.staleHint}`}
-                  />
-                ) : null}
-                {device?.lastTelemetryAt ? (
-                  <>
-                    <View style={styles.meters}>
-                      <MeterTile
-                        icon="flash"
-                        label={s.voltage}
-                        value={value(device.voltageV, 1)}
-                        unit="V"
-                      />
-                      <MeterTile
-                        icon="pulse"
-                        label={s.current}
-                        value={value(device.currentA, 2)}
-                        unit="A"
-                      />
-                      <MeterTile
-                        icon="speedometer"
-                        label={s.power}
-                        value={value(device.powerW, 1)}
-                        unit="W"
-                        tone="warning"
-                      />
-                      <MeterTile
-                        icon="analytics"
-                        label={s.powerFactor}
-                        value={value(device.powerFactor, 2)}
-                        hint={device.powerFactor === null ? s.notMeasured : undefined}
-                        tone="success"
-                      />
-                      <MeterTile
-                        icon="git-merge"
-                        label={s.apparent}
-                        value={value(apparent, 1)}
-                        unit="VA"
-                        tone="neutral"
-                      />
-                      <MeterTile
-                        icon="calendar"
-                        label={s.energyDay}
-                        value={usedWh === null ? '—' : number(usedWh / 1000, 2)}
-                        unit="kWh"
-                        tone="warning"
-                      />
-                    </View>
-                    <View style={styles.meterReading}>
-                      <Icon name="speedometer-outline" size={22} color={colors.onNavy} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.meterReadingLabel}>{s.energyTotal}</Text>
-                        <Text style={styles.meterReadingValue}>
-                          {device.energyWh === null ? '—' : number(device.energyWh / 1000, 2)}
-                          <Text style={styles.meterReadingUnit}> kWh</Text>
-                        </Text>
+              <Reveal index={3}>
+                <Panel title={s.meter}>
+                  {stale && lastAt ? (
+                    <Message
+                      tone="warning"
+                      text={`${format(s.stale, { time: relative(lastAt) })}. ${s.staleHint}`}
+                    />
+                  ) : null}
+                  {device?.lastTelemetryAt ? (
+                    <>
+                      <View style={styles.meters}>
+                        <MeterTile
+                          icon="flash"
+                          label={s.voltage}
+                          value={value(device.voltageV, 1)}
+                          unit="V"
+                        />
+                        <MeterTile
+                          icon="pulse"
+                          label={s.current}
+                          value={value(device.currentA, 2)}
+                          unit="A"
+                        />
+                        <MeterTile
+                          icon="speedometer"
+                          label={s.power}
+                          value={value(device.powerW, 1)}
+                          unit="W"
+                          tone="warning"
+                        />
+                        <MeterTile
+                          icon="analytics"
+                          label={s.powerFactor}
+                          value={value(device.powerFactor, 2)}
+                          hint={device.powerFactor === null ? s.notMeasured : undefined}
+                          tone="success"
+                        />
+                        <MeterTile
+                          icon="git-merge"
+                          label={s.apparent}
+                          value={value(apparent, 1)}
+                          unit="VA"
+                          tone="neutral"
+                        />
+                        <MeterTile
+                          icon="calendar"
+                          label={s.energyDay}
+                          value={usedWh === null ? '—' : number(usedWh / 1000, 2)}
+                          unit="kWh"
+                          tone="warning"
+                        />
                       </View>
-                    </View>
-                    <Text style={styles.muted}>{s.meterHint}</Text>
-                  </>
-                ) : (
-                  <Text style={styles.muted}>
-                    {live.isPending ? messages.common.loading : m.noReading}
-                  </Text>
-                )}
-              </Panel>
+                      <View style={styles.meterReading}>
+                        <Icon name="speedometer-outline" size={22} color={colors.onNavy} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.meterReadingLabel}>{s.energyTotal}</Text>
+                          <Text style={styles.meterReadingValue}>
+                            {device.energyWh === null ? '—' : number(device.energyWh / 1000, 2)}
+                            <Text style={styles.meterReadingUnit}> kWh</Text>
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.muted}>{s.meterHint}</Text>
+                    </>
+                  ) : (
+                    <Text style={styles.muted}>
+                      {live.isPending ? messages.common.loading : m.noReading}
+                    </Text>
+                  )}
+                </Panel>
+              </Reveal>
             ) : null}
 
             {/* ── 24 h power ── */}
             {data.device && live.data ? (
-              <Panel title={s.chart}>
-                {readings.length > 1 ? (
-                  <PowerChart
-                    label={s.chart}
-                    points={readings}
-                    timeLabel={timeLabel}
-                    peakLabel={(peak) => format(s.peak, { value: peak })}
-                  />
-                ) : (
-                  <Text style={styles.muted}>{s.chartEmpty}</Text>
-                )}
-              </Panel>
+              <Reveal index={4}>
+                <Panel title={s.chart}>
+                  {readings.length > 1 ? (
+                    <PowerChart
+                      label={s.chart}
+                      points={readings}
+                      timeLabel={timeLabel}
+                      peakLabel={(peak) => format(s.peak, { value: peak })}
+                    />
+                  ) : (
+                    <Text style={styles.muted}>{s.chartEmpty}</Text>
+                  )}
+                </Panel>
+              </Reveal>
             ) : null}
 
             {/* ── Sensors ── */}
             {data.device && device?.lastTelemetryAt ? (
-              <Panel title={s.sensors}>
-                <View style={styles.meters}>
-                  <MeterTile
-                    icon="sunny"
-                    label={s.ambient}
-                    value={value(device.ambientLux, 1)}
-                    unit={device.ambientLux === null ? undefined : 'lux'}
-                    hint={device.ambientLux === null ? s.notMeasured : undefined}
-                    tone="warning"
-                  />
-                  <MeterTile
-                    icon="walk"
-                    label={s.motion}
-                    value={
-                      device.motionDetected === null
-                        ? '—'
-                        : device.motionDetected
-                          ? s.motionYes
-                          : s.motionNo
-                    }
-                    tone="info"
-                  />
-                  <MeterTile
-                    icon={device.isDark ? 'moon' : 'partly-sunny'}
-                    label={s.sky}
-                    value={device.isDark === null ? '—' : device.isDark ? s.night : s.day}
-                    tone="neutral"
-                  />
-                  <MeterTile
-                    icon="thermometer"
-                    label={s.boardTemp}
-                    value={value(device.boardTempC, 1)}
-                    unit={device.boardTempC === null ? undefined : '°C'}
-                    tone="danger"
-                  />
-                  <MeterTile
-                    icon="cellular"
-                    label={s.signal}
-                    value={device.rssiDbm === null ? '—' : String(device.rssiDbm)}
-                    unit={device.rssiDbm === null ? undefined : 'dBm'}
-                    hint={device.network ?? undefined}
-                    tone="success"
-                  />
-                  <MeterTile
-                    icon="timer"
-                    label={s.uptime}
-                    value={device.uptimeSec === null ? '—' : uptime(device.uptimeSec)}
-                    tone="neutral"
-                  />
-                </View>
-                <DetailRow label={s.firmware} value={device.firmwareVersion ?? '—'} />
-              </Panel>
+              <Reveal index={5}>
+                <Panel title={s.sensors}>
+                  <View style={styles.meters}>
+                    <MeterTile
+                      icon="sunny"
+                      label={s.ambient}
+                      value={value(device.ambientLux, 1)}
+                      unit={device.ambientLux === null ? undefined : 'lux'}
+                      hint={device.ambientLux === null ? s.notMeasured : undefined}
+                      tone="warning"
+                    />
+                    <MeterTile
+                      icon="walk"
+                      label={s.motion}
+                      value={
+                        device.motionDetected === null
+                          ? '—'
+                          : device.motionDetected
+                            ? s.motionYes
+                            : s.motionNo
+                      }
+                      tone="info"
+                    />
+                    <MeterTile
+                      icon={device.isDark ? 'moon' : 'partly-sunny'}
+                      label={s.sky}
+                      value={device.isDark === null ? '—' : device.isDark ? s.night : s.day}
+                      tone="neutral"
+                    />
+                    <MeterTile
+                      icon="thermometer"
+                      label={s.boardTemp}
+                      value={value(device.boardTempC, 1)}
+                      unit={device.boardTempC === null ? undefined : '°C'}
+                      tone="danger"
+                    />
+                    <MeterTile
+                      icon="cellular"
+                      label={s.signal}
+                      value={device.rssiDbm === null ? '—' : String(device.rssiDbm)}
+                      unit={device.rssiDbm === null ? undefined : 'dBm'}
+                      hint={device.network ?? undefined}
+                      tone="success"
+                    />
+                    <MeterTile
+                      icon="timer"
+                      label={s.uptime}
+                      value={device.uptimeSec === null ? '—' : uptime(device.uptimeSec)}
+                      tone="neutral"
+                    />
+                  </View>
+                  <DetailRow label={s.firmware} value={device.firmwareVersion ?? '—'} />
+                </Panel>
+              </Reveal>
             ) : null}
 
             {/* ── Details ── */}
-            <Panel title={s.details}>
-              {data.zone ? <DetailRow label={m.zone} value={data.zone.name} /> : null}
-              {data.ward ? <DetailRow label={m.ward} value={data.ward} /> : null}
-              {data.lampType || data.wattage ? (
+            <Reveal index={6}>
+              <Panel title={s.details}>
+                {data.zone ? <DetailRow label={m.zone} value={data.zone.name} /> : null}
+                {data.ward ? <DetailRow label={m.ward} value={data.ward} /> : null}
+                {data.lampType || data.wattage ? (
+                  <DetailRow
+                    label={m.lamp}
+                    value={[
+                      data.lampType,
+                      data.wattage ? format(m.watts, { value: data.wattage }) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                ) : null}
                 <DetailRow
-                  label={m.lamp}
-                  value={[
-                    data.lampType,
-                    data.wattage ? format(m.watts, { value: data.wattage }) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  label={m.controller}
+                  value={data.device ? data.device.deviceId : m.none}
                 />
-              ) : null}
-              <DetailRow label={m.controller} value={data.device ? data.device.deviceId : m.none} />
-              {data.device ? (
-                <DetailRow
-                  label={m.schedule}
-                  value={
-                    live.data?.schedule
-                      ? live.data.schedule.fromZone
-                        ? format(m.scheduleZone, { name: live.data.schedule.name })
-                        : live.data.schedule.name
-                      : m.cityDefault
+                {data.device ? (
+                  <DetailRow
+                    label={m.schedule}
+                    value={
+                      live.data?.schedule
+                        ? live.data.schedule.fromZone
+                          ? format(m.scheduleZone, { name: live.data.schedule.name })
+                          : live.data.schedule.name
+                        : m.cityDefault
+                    }
+                  />
+                ) : null}
+                <AppButton
+                  label={m.map}
+                  variant="outline"
+                  icon={<Icon name="navigate" size={20} color={colors.foreground} />}
+                  onPress={() =>
+                    void Linking.openURL(
+                      `https://www.google.com/maps/search/?api=1&query=${data.latitude},${data.longitude}`,
+                    )
                   }
                 />
-              ) : null}
-              <AppButton
-                label={m.map}
-                variant="outline"
-                icon={<Icon name="navigate" size={20} color={colors.foreground} />}
-                onPress={() =>
-                  void Linking.openURL(
-                    `https://www.google.com/maps/search/?api=1&query=${data.latitude},${data.longitude}`,
-                  )
-                }
-              />
-            </Panel>
+              </Panel>
+            </Reveal>
 
             {data.device ? (
-              <Panel title={m.commands}>
-                {(live.data?.commands ?? []).slice(0, 5).map((command) => (
-                  <View key={command.id} style={styles.command}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.commandTitle}>{commandLabel(command)}</Text>
-                      <Text style={styles.muted}>
-                        {relative(command.createdAt)}
-                        {command.createdBy
-                          ? ` · ${format(m.by, { name: command.createdBy.name })}`
-                          : ''}
-                      </Text>
+              <Reveal index={7}>
+                <Panel title={m.commands}>
+                  {(live.data?.commands ?? []).slice(0, 5).map((command) => (
+                    <View key={command.id} style={styles.command}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.commandTitle}>{commandLabel(command)}</Text>
+                        <Text style={styles.muted}>
+                          {relative(command.createdAt)}
+                          {command.createdBy
+                            ? ` · ${format(m.by, { name: command.createdBy.name })}`
+                            : ''}
+                        </Text>
+                      </View>
+                      <Badge
+                        label={m.commandStatus[command.status]}
+                        tone={COMMAND_TONES[command.status]}
+                      />
                     </View>
-                    <Badge
-                      label={m.commandStatus[command.status]}
-                      tone={COMMAND_TONES[command.status]}
-                    />
-                  </View>
-                ))}
-                {live.data && live.data.commands.length === 0 ? (
-                  <Text style={styles.muted}>{m.noCommands}</Text>
-                ) : null}
-              </Panel>
+                  ))}
+                  {live.data && live.data.commands.length === 0 ? (
+                    <Text style={styles.muted}>{m.noCommands}</Text>
+                  ) : null}
+                </Panel>
+              </Reveal>
             ) : null}
 
             {data.device ? (
-              <Panel title={m.events}>
-                {(live.data?.events ?? []).slice(0, 5).map((event) => (
-                  <AlertRow key={event.id} alert={event} />
-                ))}
-                {live.data && live.data.events.length === 0 ? (
-                  <Text style={styles.muted}>{m.noEvents}</Text>
-                ) : null}
-              </Panel>
+              <Reveal index={8}>
+                <Panel title={m.events}>
+                  {(live.data?.events ?? []).slice(0, 5).map((event) => (
+                    <AlertRow key={event.id} alert={event} />
+                  ))}
+                  {live.data && live.data.events.length === 0 ? (
+                    <Text style={styles.muted}>{m.noEvents}</Text>
+                  ) : null}
+                </Panel>
+              </Reveal>
             ) : null}
 
             <AppButton
@@ -621,19 +645,21 @@ function PowerButton({
 }) {
   const palette = tones[tone];
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      scaleTo={0.92}
+      outerStyle={{ flex: 1 }}
+      style={[
         styles.powerButton,
         { borderColor: active ? palette.fg : colors.border },
         active && { backgroundColor: palette.bg },
-        pressed && { opacity: 0.75 },
         disabled && { opacity: 0.6 },
       ]}
+      pressedStyle={{ backgroundColor: palette.bg }}
     >
       <View
         style={[styles.powerIcon, { backgroundColor: active ? palette.fg : colors.surfaceSubtle }]}
@@ -641,7 +667,7 @@ function PowerButton({
         <Icon name={icon} size={26} color={active ? colors.onPrimary : palette.fg} />
       </View>
       <Text style={[styles.powerLabel, active && { color: palette.fg }]}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -708,7 +734,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.navySoft,
   },
-  onlineDot: { width: 9, height: 9, borderRadius: 5 },
   onlineText: { fontSize: 12, fontWeight: '800', color: colors.onNavy },
   muted: { fontSize: 14, color: colors.muted },
   label: { fontSize: 15, fontWeight: '800', color: colors.foreground },
