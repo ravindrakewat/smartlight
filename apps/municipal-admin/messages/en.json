@@ -671,6 +671,20 @@
         "boardTemp": "Board temperature"
       },
       "controllerLine": "Controller {id} · firmware {firmware} · {network}",
+      "voltage": {
+        "title": "Mains voltage, last 24 hours",
+        "none": "No mains voltage reported in the last 24 hours. This controller may not have a voltage sensor, or it is not calibrated yet.",
+        "label": "Mains voltage over the last 24 hours, between {min} V and {max} V",
+        "summary": "Latest {latest} V · min {min} V · max {max} V",
+        "lowLimit": "Low below {value} V",
+        "highLimit": "High from {value} V",
+        "status": {
+          "noSupply": "No supply",
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High"
+        }
+      },
       "power": {
         "title": "Power, last 24 hours",
         "empty": "Not enough readings yet.",

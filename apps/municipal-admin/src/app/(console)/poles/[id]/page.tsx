@@ -46,6 +46,12 @@ import { CommandHistory } from '@/components/lighting/CommandHistory';
 import { ControlPanel } from '@/components/lighting/ControlPanel';
 import { PoleQuickActions } from '@/components/lighting/PoleQuickActions';
 import { PowerChart } from '@/components/lighting/PowerChart';
+import {
+  VOLTAGE_LIMITS,
+  VOLTAGE_TONE,
+  VoltageChart,
+  voltageStatus,
+} from '@/components/lighting/VoltageChart';
 import { STREET_STATUS } from '@/components/lighting/ZoneStreet';
 import { useSessionUser } from '@/components/Session';
 import { api } from '@/lib/api';
@@ -251,6 +257,12 @@ export default function PoleDetailPage() {
   const quality = signalQuality(device.rssiDbm);
   const lampTone: TileTone =
     info.lightStatus === 'FAULT' ? 'danger' : device.lampOn ? 'lamp' : 'neutral';
+  // Mains voltage: status in words (not colour alone) and the 24 h range without outages.
+  const voltageNow = device.voltageV === null ? null : voltageStatus(device.voltageV);
+  const supplied = readings
+    .map((reading) => reading.voltageV)
+    .filter((volts) => voltageStatus(volts) !== 'noSupply');
+  const volts = (value: number) => format.number(value, { maximumFractionDigits: 0 });
 
   return (
     <>
@@ -353,9 +365,10 @@ export default function PoleDetailPage() {
                   />
                   <ReadingTile
                     label={t('readings.voltage')}
-                    tone="success"
+                    tone={voltageNow === null ? 'neutral' : VOLTAGE_TONE[voltageNow]}
                     icon={<Plug />}
                     value={`${number(device.voltageV, 0)} V`}
+                    detail={voltageNow === null ? undefined : t(`voltage.status.${voltageNow}`)}
                   />
                   <ReadingTile
                     label={t('readings.current')}
@@ -437,6 +450,41 @@ export default function PoleDetailPage() {
                 />
               ) : (
                 <PowerChart readings={readings} />
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Plug aria-hidden="true" className="size-5 text-primary" />
+                {t('voltage.title')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {readings.length < 2 ? (
+                <EmptyState
+                  icon={<Activity />}
+                  title={t('power.empty')}
+                  description={t('power.emptyBody')}
+                />
+              ) : supplied.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t('voltage.none')}</p>
+              ) : (
+                <VoltageChart
+                  readings={readings}
+                  label={t('voltage.label', {
+                    min: volts(Math.min(...supplied)),
+                    max: volts(Math.max(...supplied)),
+                  })}
+                  summary={t('voltage.summary', {
+                    latest: volts(supplied.at(-1)!),
+                    min: volts(Math.min(...supplied)),
+                    max: volts(Math.max(...supplied)),
+                  })}
+                  lowLabel={t('voltage.lowLimit', { value: VOLTAGE_LIMITS.low })}
+                  highLabel={t('voltage.highLimit', { value: VOLTAGE_LIMITS.high })}
+                />
               )}
             </CardContent>
           </Card>
