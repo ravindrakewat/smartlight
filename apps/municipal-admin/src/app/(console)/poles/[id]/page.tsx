@@ -57,7 +57,8 @@ import { useSessionUser } from '@/components/Session';
 import { api } from '@/lib/api';
 
 const CONTROLLERS = new Set(['SUPER_ADMIN', 'MUNICIPAL_ADMIN', 'SUPERVISOR', 'OPERATOR']);
-const LIVE_REFRESH_MS = 15_000;
+/** Short for the bench demo: controllers report a voltage change within seconds. */
+const LIVE_REFRESH_MS = 5_000;
 /**
  * Re-read after a command: the worker picks commands up every 1.5 s and the controller
  * reports its new state right after applying one, so most changes show at the first or
