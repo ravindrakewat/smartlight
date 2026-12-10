@@ -19,6 +19,7 @@ import {
   Activity,
   ArrowLeft,
   CalendarClock,
+  Car,
   Clock,
   Cpu,
   ExternalLink,
@@ -33,6 +34,7 @@ import {
   Tag,
   Thermometer,
   TriangleAlert,
+  Waves,
   Wifi,
   WifiOff,
   Zap,
@@ -377,10 +379,33 @@ export default function PoleDetailPage() {
                     value={`${number(device.currentA, 2)} A`}
                   />
                   <ReadingTile
+                    label={t('readings.powerFactor')}
+                    icon={<Waves />}
+                    value={number(device.powerFactor, 2)}
+                  />
+                  <ReadingTile
+                    label={t('readings.vehicle')}
+                    tone={device.motionDetected ? 'warning' : 'neutral'}
+                    icon={<Car />}
+                    value={
+                      device.motionDetected === null
+                        ? '—'
+                        : device.motionDetected
+                          ? t('readings.vehicleSeen')
+                          : t('readings.vehicleNone')
+                    }
+                  />
+                  <ReadingTile
                     label={t('readings.energy')}
                     tone="success"
                     icon={<Leaf />}
-                    value={`${number(device.energyWh === null ? null : device.energyWh / 1000, 1)} kWh`}
+                    value={
+                      device.energyWh === null
+                        ? '—'
+                        : device.energyWh < 1000 // a new or bench controller: Wh, not 0 kWh
+                          ? `${number(device.energyWh, 1)} Wh`
+                          : `${number(device.energyWh / 1000, 1)} kWh`
+                    }
                   />
                   <ReadingTile
                     label={t('readings.signal')}
