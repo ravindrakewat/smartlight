@@ -657,6 +657,7 @@
         "onAt": "चालू · {value} %",
         "off": "बंद",
         "power": "बिजली",
+        "realPower": "वास्तविक बिजली {value} W",
         "voltage": "मेन वोल्टेज",
         "current": "करंट",
         "powerFactor": "पावर फ़ैक्टर",

@@ -657,6 +657,7 @@
         "onAt": "On · {value} %",
         "off": "Off",
         "power": "Power",
+        "realPower": "Real power {value} W",
         "voltage": "Mains",
         "current": "Current",
         "powerFactor": "Power factor",

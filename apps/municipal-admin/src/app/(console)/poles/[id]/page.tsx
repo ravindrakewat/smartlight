@@ -364,7 +364,18 @@ export default function PoleDetailPage() {
                   <ReadingTile
                     label={t('readings.power')}
                     icon={<Zap />}
-                    value={`${number(device.powerW)} W`}
+                    value={
+                      // Shown as voltage x current (apparent power, VA), as asked for the bench
+                      // demo. Energy and the chart stay on real power (W), which billing uses.
+                      device.voltageV === null || device.currentA === null
+                        ? `${number(device.powerW)} W`
+                        : `${number(device.voltageV * device.currentA)} VA`
+                    }
+                    detail={
+                      device.powerW === null || device.voltageV === null || device.currentA === null
+                        ? undefined
+                        : t('readings.realPower', { value: number(device.powerW) })
+                    }
                   />
                   <ReadingTile
                     label={t('readings.voltage')}
