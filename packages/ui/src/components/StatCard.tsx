@@ -15,7 +15,7 @@ export interface StatCardProps {
 /** KPI tile. The value gets the full card width so large numbers never wrap. */
 export function StatCard({ label, value, hint, icon, tone = 'neutral', className }: StatCardProps) {
   return (
-    <div className={cn('rounded-2xl border border-border bg-surface p-5 shadow-xs', className)}>
+    <div className={cn('rounded-lg border border-border bg-surface p-5', className)}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
         {icon ? (

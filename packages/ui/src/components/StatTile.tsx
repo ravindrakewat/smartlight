@@ -3,29 +3,23 @@ import { cn } from '../lib/cn';
 
 export type StatTone = 'blue' | 'green' | 'red' | 'orange' | 'purple' | 'cyan';
 
-/** Solid icon squares; full class names so Tailwind can find them. */
-const ICON: Record<StatTone, string> = {
-  blue: 'bg-primary text-primary-foreground',
-  green: 'bg-success text-background',
-  red: 'bg-danger text-background',
-  orange: 'bg-warning text-background',
-  purple: 'bg-accent-purple text-primary-foreground',
-  cyan: 'bg-accent-cyan text-background',
+/**
+ * The tone marks what the number means (healthy, needs attention, fault…) with a
+ * short bar on the left edge and the colour of the note; the card itself stays
+ * neutral. Full class names so Tailwind can find them.
+ */
+const ACCENT: Record<StatTone, string> = {
+  blue: 'bg-info',
+  green: 'bg-success',
+  red: 'bg-danger',
+  orange: 'bg-warning',
+  purple: 'bg-neutral',
+  cyan: 'bg-info',
 };
 
-/** A faint wash of the tile's colour on the border and background (decorative). */
-const WASH: Record<StatTone, string> = {
-  blue: 'border-primary/35 bg-primary/[0.06]',
-  green: 'border-success/35 bg-success/[0.06]',
-  red: 'border-danger/35 bg-danger/[0.06]',
-  orange: 'border-warning/35 bg-warning/[0.06]',
-  purple: 'border-accent-purple/40 bg-accent-purple/[0.07]',
-  cyan: 'border-accent-cyan/35 bg-accent-cyan/[0.06]',
-};
-
-/** Text colours that pass contrast on the card (the icon colour is not always text-safe). */
+/** Text colours that pass contrast on the card. */
 const TEXT: Record<StatTone, string> = {
-  blue: 'text-primary',
+  blue: 'text-info',
   green: 'text-success',
   red: 'text-danger',
   orange: 'text-warning',
@@ -44,45 +38,38 @@ export interface StatTileProps {
 }
 
 /**
- * Headline number with a solid icon square, as on the control-room dashboard:
- * icon left, value and label beside it, the small coloured `note` in the bottom-right
- * corner. Give the value's unit as `unit` so it is set smaller than the number.
+ * Headline number for a KPI row: label and a quiet icon on top, the value large with
+ * tabular figures, and a one-line `note` (share, source) in the tone's colour. Give
+ * the value's unit as `unit` so it is set smaller than the number.
  */
 export function StatTile({ label, value, unit, note, icon, tone, loading }: StatTileProps) {
   return (
-    <div
-      className={cn(
-        'flex min-h-[4.75rem] min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 shadow-sm',
-        WASH[tone],
-      )}
-    >
+    <div className="relative flex min-h-[5.5rem] min-w-0 flex-col justify-between gap-1 overflow-hidden rounded-lg border border-border bg-surface py-3 pr-3 pl-4">
       <span
         aria-hidden="true"
-        className={cn(
-          'grid size-12 shrink-0 place-items-center rounded-lg [&_svg]:size-6',
-          ICON[tone],
-        )}
-      >
-        {icon}
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <p className="text-xl leading-tight font-bold tabular-nums">
-          {loading ? (
-            <span className="inline-block h-6 w-16 animate-pulse rounded bg-surface-subtle" />
-          ) : (
-            <>
-              {value}
-              {unit ? <span className="ml-1 text-sm font-semibold">{unit}</span> : null}
-            </>
-          )}
-        </p>
-        <p className="text-xs leading-snug text-muted-foreground">{label}</p>
-        {note ? (
-          <p className={cn('self-end text-right text-xs font-semibold tabular-nums', TEXT[tone])}>
-            {note}
-          </p>
-        ) : null}
+        className={cn('absolute inset-y-3 left-0 w-0.5 rounded-r', ACCENT[tone])}
+      />
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs leading-snug font-medium text-muted-foreground">{label}</p>
+        <span aria-hidden="true" className="shrink-0 text-muted-foreground [&_svg]:size-4">
+          {icon}
+        </span>
       </div>
+      <p className="text-2xl leading-none font-semibold tabular-nums">
+        {loading ? (
+          <span className="inline-block h-6 w-16 animate-pulse rounded bg-surface-subtle" />
+        ) : (
+          <>
+            {value}
+            {unit ? (
+              <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span>
+            ) : null}
+          </>
+        )}
+      </p>
+      <p className={cn('min-h-4 truncate text-xs font-medium tabular-nums', TEXT[tone])}>
+        {loading ? null : note}
+      </p>
     </div>
   );
 }

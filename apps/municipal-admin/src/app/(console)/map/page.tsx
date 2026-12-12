@@ -1,14 +1,14 @@
 'use client';
 
-import { LIGHT_STATUSES, type LightStatusName, type PoleMapItemDto } from '@smart-light/shared';
-import { Alert, Button, Card, CardContent, Skeleton } from '@smart-light/ui';
+import type { PoleMapItemDto } from '@smart-light/shared';
+import { Alert, Button, Card, Skeleton } from '@smart-light/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Map as MapIcon } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useFormatter, useTranslations } from 'next-intl';
-import { LightStatusLabel } from '@/components/labels';
+import { useTranslations } from 'next-intl';
+import { MapLegend } from '@/components/lighting/MapLegend';
 import { api } from '@/lib/api';
 import { ConsoleHero } from '@/components/shell/ConsoleHero';
 
@@ -22,7 +22,6 @@ export default function MapPage() {
   const t = useTranslations('Lighting.map');
   const tCommon = useTranslations('Common');
   const tLight = useTranslations('LightStatus');
-  const format = useFormatter();
   const router = useRouter();
 
   const poles = useQuery({
@@ -30,11 +29,6 @@ export default function MapPage() {
     queryFn: () => api.request<PoleMapItemDto[]>('/v1/poles/map'),
     refetchInterval: 60_000,
   });
-
-  const counts = new Map<LightStatusName, number>();
-  for (const pole of poles.data ?? []) {
-    counts.set(pole.lightStatus, (counts.get(pole.lightStatus) ?? 0) + 1);
-  }
 
   return (
     <>
@@ -56,20 +50,9 @@ export default function MapPage() {
       ) : null}
 
       <div className="grid gap-4">
-        <Card>
-          <CardContent className="pt-5">
-            <h2 className="sr-only">{t('legend')}</h2>
-            <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-live="polite">
-              {LIGHT_STATUSES.map((status) => (
-                <li key={status} className="flex items-center gap-2">
-                  <LightStatusLabel status={status} />
-                  <span className="font-semibold tabular-nums">
-                    {format.number(counts.get(status) ?? 0)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
+        <Card className="px-4 py-3">
+          <h2 className="sr-only">{t('legend')}</h2>
+          <MapLegend poles={poles.data ?? []} />
         </Card>
 
         {poles.data ? (
@@ -77,6 +60,7 @@ export default function MapPage() {
             <Alert tone="info">{t('empty')}</Alert>
           ) : (
             <PoleMap
+              className="h-[calc(100dvh-15rem)] min-h-[28rem]"
               poles={poles.data}
               label={t('label', { count: poles.data.length })}
               statusLabel={(status) => tLight(status)}

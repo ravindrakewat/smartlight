@@ -49,7 +49,7 @@ export function HeaderSearch() {
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder={t('searchPlaceholder')}
-        className="h-11 w-full rounded-full border border-border bg-surface-subtle pr-4 pl-10 text-sm text-foreground placeholder:text-muted-foreground focus-visible:bg-surface"
+        className="h-10 w-full rounded-md border border-border bg-surface pr-4 pl-10 text-sm text-foreground placeholder:text-muted-foreground"
       />
     </form>
   );
@@ -65,7 +65,7 @@ export function AlertsBell() {
       href="/alerts"
       aria-label={count ? t('alertsOpen', { count }) : t('alerts')}
       title={count ? t('alertsOpen', { count }) : t('alerts')}
-      className="relative grid size-11 place-items-center rounded-full text-foreground hover:bg-surface-subtle"
+      className="relative grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
     >
       <Bell aria-hidden="true" className="size-5" />
       {count ? (
@@ -121,23 +121,16 @@ export function SystemStatus() {
   const checkedAt = Math.max(health.dataUpdatedAt, health.errorUpdatedAt);
 
   return (
-    <div
-      aria-live="polite"
-      className="flex items-center gap-3 rounded-xl border border-sidebar-soft bg-sidebar/80 px-3 py-2.5 backdrop-blur"
-    >
+    <div aria-live="polite" className="flex items-center gap-2.5 rounded-md px-3 py-2">
       <span
         aria-hidden="true"
         className={cn(
-          'size-3 shrink-0 rounded-full ring-4',
-          health.isPending
-            ? 'bg-sidebar-muted ring-sidebar-soft'
-            : up
-              ? 'bg-[color-mix(in_oklab,var(--color-success),white_30%)] ring-success/30'
-              : 'bg-night-danger ring-danger/30',
+          'size-2 shrink-0 rounded-full',
+          health.isPending ? 'bg-sidebar-muted' : up ? 'bg-success' : 'bg-danger',
         )}
       />
       <div className="min-w-0 leading-tight">
-        <p className="text-sm font-semibold text-sidebar-foreground">
+        <p className="text-xs font-semibold text-sidebar-foreground">
           {health.isPending ? t('checking') : up ? t('systemOnline') : t('systemDown')}
         </p>
         {checkedAt && now ? (

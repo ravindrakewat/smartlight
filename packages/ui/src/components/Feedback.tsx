@@ -16,7 +16,7 @@ export function Alert({ tone = 'info', title, children, icon, className }: Alert
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
       className={cn(
-        'flex items-start gap-3 rounded-xl px-4 py-3 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0',
+        'flex items-start gap-3 rounded-md px-4 py-3 text-sm [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0',
         TONE_SUBTLE_CLASSES[tone],
         className,
       )}

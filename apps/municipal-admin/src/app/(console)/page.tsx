@@ -54,6 +54,7 @@ import { AutomationPanel } from '@/components/dashboard/AutomationPanel';
 import { EnergyBars } from '@/components/dashboard/EnergyBars';
 import { SelectedLight } from '@/components/dashboard/SelectedLight';
 import { DeadlineLabel, PriorityBadge, useFaultLabel } from '@/components/labels';
+import { MapLegend } from '@/components/lighting/MapLegend';
 import { ZoneStreet } from '@/components/lighting/ZoneStreet';
 import { useSessionUser } from '@/components/Session';
 import { ConsoleHero } from '@/components/shell/ConsoleHero';
@@ -72,16 +73,6 @@ const PoleMap = dynamic(
   { ssr: false, loading: () => <Skeleton className="h-full min-h-80" /> },
 );
 
-/** Legend dots for the map, in the map's own status colours. */
-const LEGEND: { status: PoleMapItemDto['lightStatus']; dot: string }[] = [
-  { status: 'ON', dot: 'bg-success' },
-  { status: 'DIMMED', dot: 'bg-info' },
-  { status: 'OFF', dot: 'bg-neutral' },
-  { status: 'FAULT', dot: 'bg-danger' },
-  { status: 'OFFLINE', dot: 'bg-warning' },
-  { status: 'UNKNOWN', dot: 'bg-muted-foreground' },
-];
-
 function Metric({
   icon,
   value,
@@ -97,12 +88,15 @@ function Metric({
     <div className="flex min-w-0 items-center gap-3">
       <span
         aria-hidden="true"
-        className={cn('grid size-10 shrink-0 place-items-center rounded-lg [&_svg]:size-5', tone)}
+        className={cn(
+          'grid size-9 shrink-0 place-items-center rounded-md bg-surface-subtle [&_svg]:size-4',
+          tone,
+        )}
       >
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-lg leading-tight font-bold tabular-nums">{value}</p>
+        <p className="text-lg leading-tight font-semibold tabular-nums">{value}</p>
         <p className="truncate text-xs text-muted-foreground">{label}</p>
       </div>
     </div>
@@ -124,6 +118,7 @@ export default function DashboardPage() {
   const [search, setSearch] = useState('');
   const [notFound, setNotFound] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ id: string; key: number } | null>(null);
   const canControl = CONTROLLERS.has(user.role);
 
   const summary = useQuery({
@@ -177,8 +172,6 @@ export default function DashboardPage() {
   const loading = !poles || !devices || !power;
 
   const shownPoles = (mapPoles.data ?? []).filter((pole) => !zoneId || pole.zoneId === zoneId);
-  const statusCount = (status: PoleMapItemDto['lightStatus']) =>
-    shownPoles.filter((pole) => pole.lightStatus === status).length;
   // Default selection: the first pole with a controller report, so the panel is useful at once.
   const selectedId =
     selected ?? mapPoles.data?.find((pole) => pole.dimPercent !== null)?.id ?? null;
@@ -194,6 +187,7 @@ export default function DashboardPage() {
     if (match) {
       setZoneId('');
       setSelected(match.id);
+      setFocus({ id: match.id, key: Date.now() });
     }
   }
 
@@ -202,7 +196,6 @@ export default function DashboardPage() {
       <ConsoleHero
         compact
         title={t('hero.title')}
-        accent={t('hero.accent')}
         description={t('hero.description', { city })}
         icon={<LayoutDashboard />}
       />
@@ -232,7 +225,14 @@ export default function DashboardPage() {
           label={t('stats.online')}
           loading={loading}
           value={devices ? format.number(devices.online) : ''}
-          note={devices ? percent(share(devices.online, devices.total)) : null}
+          note={
+            devices
+              ? t('stats.ofControllers', {
+                  percent: percent(share(devices.online, devices.total)),
+                  total: format.number(devices.total),
+                })
+              : null
+          }
         />
         <StatTile
           tone="orange"
@@ -240,7 +240,11 @@ export default function DashboardPage() {
           label={t('stats.offline')}
           loading={loading}
           value={poles ? format.number(poles.offline) : ''}
-          note={poles ? percent(share(poles.offline, poles.total)) : null}
+          note={
+            poles
+              ? t('stats.shareOfTotal', { percent: percent(share(poles.offline, poles.total)) })
+              : null
+          }
         />
         <StatTile
           tone="red"
@@ -248,7 +252,11 @@ export default function DashboardPage() {
           label={t('stats.faulty')}
           loading={loading}
           value={poles ? format.number(poles.fault) : ''}
-          note={poles ? percent(share(poles.fault, poles.total)) : null}
+          note={
+            poles
+              ? t('stats.shareOfTotal', { percent: percent(share(poles.fault, poles.total)) })
+              : null
+          }
         />
         <StatTile
           tone="purple"
@@ -271,12 +279,12 @@ export default function DashboardPage() {
       </section>
 
       {/* Map with the selected light */}
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 xl:grid-cols-12">
         <Panel
           id="live-map"
           title={t('map.title')}
           icon={<MapPinned />}
-          className="xl:col-span-2"
+          className="xl:col-span-8"
           bodyClassName="flex flex-col"
           actions={
             <>
@@ -321,7 +329,7 @@ export default function DashboardPage() {
               <Link
                 href="/map"
                 aria-label={t('map.openFull')}
-                className="grid size-11 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
+                className="grid size-11 place-items-center rounded-md border border-border text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
               >
                 <Maximize2 aria-hidden="true" className="size-4" />
               </Link>
@@ -334,35 +342,27 @@ export default function DashboardPage() {
             </p>
           ) : null}
           {mapPoles.data && mapPoles.data.length > 0 ? (
-            <div className="relative min-h-[26rem] flex-1">
+            <div className="relative min-h-[28rem] flex-1 xl:min-h-[34rem]">
               <PoleMap
                 poles={shownPoles}
                 fitKey={zoneId}
                 selectedId={selectedId}
                 onSelect={setSelected}
-                className="absolute inset-0 h-full min-h-0 overflow-hidden rounded-xl"
+                focus={focus}
+                className="absolute inset-0 h-full min-h-0 overflow-hidden rounded-md"
                 label={tMap('label', { count: shownPoles.length })}
                 statusLabel={(status) => tLight(status)}
                 openLabel={tMap('open')}
                 onOpen={(poleId) => router.push(`/poles/${poleId}`)}
               />
-              <ul
-                aria-label={t('map.legend')}
-                className="absolute bottom-3 left-3 grid gap-1 rounded-lg border border-border bg-surface/90 px-3 py-2 text-xs backdrop-blur"
-              >
-                {LEGEND.map((item) => (
-                  <li key={item.status} className="flex items-center gap-2">
-                    <span aria-hidden="true" className={cn('size-2.5 rounded-full', item.dot)} />
-                    {tLight(item.status)}
-                    <span className="ml-auto pl-2 font-semibold tabular-nums">
-                      {format.number(statusCount(item.status))}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <MapLegend
+                poles={shownPoles}
+                variant="overlay"
+                className="absolute bottom-3 left-3"
+              />
             </div>
           ) : mapPoles.isPending ? (
-            <Skeleton className="h-[26rem]" />
+            <Skeleton className="h-[28rem]" />
           ) : (
             <EmptyState
               className="min-h-80"
@@ -373,7 +373,12 @@ export default function DashboardPage() {
           )}
         </Panel>
 
-        <Panel id="selected-light" title={t('selected.title')} icon={<StreetLightIcon />}>
+        <Panel
+          id="selected-light"
+          title={t('selected.title')}
+          icon={<StreetLightIcon />}
+          className="xl:col-span-4"
+        >
           <SelectedLight poleId={selectedId} canControl={canControl} />
         </Panel>
       </div>

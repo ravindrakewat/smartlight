@@ -27,7 +27,7 @@ export function FullscreenButton({ label }: FullscreenButtonProps) {
       type="button"
       variant="ghost"
       size="icon"
-      className="hidden rounded-full md:inline-flex"
+      className="hidden text-muted-foreground hover:text-foreground md:inline-flex"
       aria-pressed={active}
       aria-label={label}
       title={label}

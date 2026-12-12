@@ -19,11 +19,11 @@ export interface KpiCardProps {
 
 /** Solid icon circles; full class names so Tailwind can find them. */
 const ICON_CLASSES: Record<Tone, string> = {
-  info: 'bg-primary text-primary-foreground shadow-primary/40',
-  success: 'bg-success text-primary-foreground shadow-success/40',
-  warning: 'bg-brand text-night shadow-brand/40',
-  danger: 'bg-danger text-primary-foreground shadow-danger/40',
-  neutral: 'bg-neutral text-primary-foreground shadow-neutral/30',
+  info: 'bg-info-subtle text-info',
+  success: 'bg-success-subtle text-success',
+  warning: 'bg-warning-subtle text-warning',
+  danger: 'bg-danger-subtle text-danger',
+  neutral: 'bg-neutral-subtle text-neutral',
 };
 
 const BAR_CLASSES: Record<Tone, string> = {
@@ -51,7 +51,7 @@ export function KpiCard({
       <span
         aria-hidden="true"
         className={cn(
-          'grid size-12 shrink-0 place-items-center rounded-full shadow-lg [&_svg]:size-6',
+          'grid size-10 shrink-0 place-items-center rounded-md [&_svg]:size-5',
           ICON_CLASSES[tone],
         )}
       >
@@ -59,7 +59,7 @@ export function KpiCard({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-muted-foreground">{label}</span>
-        <span className="block text-2xl font-bold tabular-nums">{value}</span>
+        <span className="block text-2xl font-semibold tabular-nums">{value}</span>
         {hint ? <span className="block text-xs text-muted-foreground">{hint}</span> : null}
         {share !== undefined && share !== null ? (
           <progress
@@ -78,7 +78,7 @@ export function KpiCard({
   );
 
   const classes = cn(
-    'flex min-h-28 items-center gap-4 rounded-2xl border bg-surface p-4 text-left shadow-sm transition-colors',
+    'flex min-h-24 items-center gap-4 rounded-lg border bg-surface p-4 text-left transition-colors',
     pressed ? 'border-primary ring-2 ring-primary' : 'border-border',
     className,
   );

@@ -8,6 +8,8 @@
     "consoleName": "नगर नियंत्रण केंद्र",
     "language": "भाषा",
     "skipToContent": "मुख्य सामग्री पर जाएं",
+    "collapseSidebar": "साइडबार छोटा करें",
+    "expandSidebar": "साइडबार बड़ा करें",
     "navigation": "मुख्य नेविगेशन",
     "openMenu": "मेनू खोलें",
     "closeMenu": "मेनू बंद करें",
@@ -196,9 +198,8 @@
       "openStreets": "स्ट्रीट व्यू खोलें"
     },
     "hero": {
-      "title": "नियंत्रण",
-      "accent": "केंद्र",
-      "description": "{city} · हर स्ट्रीट लाइट, लाइव।"
+      "title": "डैशबोर्ड",
+      "description": "स्ट्रीट लाइटों की लाइव स्थिति और नियंत्रण · {city}"
     },
     "overview": {
       "title": "खंभों की स्थिति",
@@ -250,7 +251,35 @@
       "controller": "कंट्रोलर",
       "noController": "नहीं लगा",
       "lastUpdate": "आख़िरी रिपोर्ट",
-      "openPole": "{code} खोलें"
+      "openPole": "{code} खोलें",
+      "lamp": "लैंप",
+      "lampOn": "चालू · {value} %",
+      "lampOff": "बंद",
+      "notReported": "रिपोर्ट नहीं",
+      "mode": "मोड",
+      "modeUntil": "{time} तक",
+      "schedule": "शेड्यूल",
+      "firmware": "फ़र्मवेयर",
+      "electrical": "बिजली",
+      "live": "लाइव",
+      "stale": "आख़िरी रीडिंग {time}",
+      "noReadings": "अभी कोई रीडिंग नहीं",
+      "voltage": "RMS वोल्टेज",
+      "current": "RMS करंट",
+      "power": "रियल पावर",
+      "apparent": "आभासी पावर",
+      "apparentHint": "V × A",
+      "powerFactor": "पावर फ़ैक्टर",
+      "energy": "ऊर्जा (मीटर)",
+      "brightness": "रोशनी",
+      "notMeasured": "नापा नहीं जाता",
+      "staleNote": "ये आँकड़े आख़िरी रिपोर्ट के हैं, हो सकता है लैंप की अभी की हालत से मेल न खाएँ।",
+      "lastCommand": "आख़िरी कमांड",
+      "cmdWaiting": "कंट्रोलर की पुष्टि का इंतज़ार",
+      "cmdQueued": "कतार में: कंट्रोलर ऑफ़लाइन है, जुड़ते ही इसे मिलेगी",
+      "cmdDone": "कंट्रोलर ने पुष्टि की {time}",
+      "cmdFailed": "कंट्रोलर ने इसे लागू नहीं किया",
+      "cmdExpired": "कंट्रोलर की पुष्टि से पहले समय खत्म हो गया"
     },
     "energy": {
       "title": "ऊर्जा खपत",
@@ -910,13 +939,20 @@
     },
     "map": {
       "title": "लाइव मैप",
-      "description": "हर पोल, उसकी मौजूदा लाइट स्थिति के रंग में। हर मिनट अपडेट होता है।",
+      "description": "हर खंभा अपनी लाइव स्थिति के साथ। रंग कंट्रोलर की स्थिति बताता है; भरा निशान जली लाइट, खाली घेरा बंद लाइट। हर मिनट अपडेट।",
       "asList": "सूची के रूप में देखें",
       "legend": "संकेत",
       "empty": "अभी कोई पोल नहीं। मैप पर देखने के लिए पोल आयात करें।",
       "label": "{count, plural, one {# पोल} other {# पोल}} का मैप",
       "open": "पोल खोलें",
-      "attribution": "मैप डेटा © OpenStreetMap योगदानकर्ता, टाइल्स OpenFreeMap द्वारा।"
+      "attribution": "मैप डेटा © OpenStreetMap योगदानकर्ता, टाइल्स OpenFreeMap द्वारा।",
+      "legendItems": {
+        "lit": "ऑनलाइन · जली",
+        "off": "ऑनलाइन · बंद",
+        "offline": "ऑफ़लाइन",
+        "fault": "खराब",
+        "unknown": "पता नहीं"
+      }
     }
   },
   "Settings": {

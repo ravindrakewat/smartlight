@@ -31,7 +31,7 @@ export function LanguageSwitcher({
       role="group"
       aria-label={label}
       className={cn(
-        'inline-flex items-center rounded-lg border border-border bg-surface p-0.5',
+        'inline-flex items-center rounded-md border border-border bg-surface p-0.5',
         className,
       )}
     >
@@ -52,7 +52,7 @@ export function LanguageSwitcher({
             className={cn(
               'min-h-9 cursor-pointer rounded-md px-3 text-sm font-semibold transition-colors',
               selected
-                ? 'bg-primary text-primary-foreground shadow-xs'
+                ? 'bg-surface-subtle text-foreground'
                 : 'text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
               'disabled:cursor-wait disabled:opacity-60',
             )}

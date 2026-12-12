@@ -40,6 +40,8 @@ export async function ConsoleShell({ children }: { children: ReactNode }) {
         openMenu: t('Common.openMenu'),
         closeMenu: t('Common.closeMenu'),
         skipToContent: t('Common.skipToContent'),
+        collapseSidebar: t('Common.collapseSidebar'),
+        expandSidebar: t('Common.expandSidebar'),
       }}
       mainClassName="pt-4 lg:pt-4"
       sidebarFooter={

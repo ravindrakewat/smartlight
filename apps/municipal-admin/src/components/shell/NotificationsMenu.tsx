@@ -84,7 +84,7 @@ export function NotificationsMenu() {
         aria-label={unread ? t('buttonUnread', { count: unread }) : t('button')}
         title={unread ? t('buttonUnread', { count: unread }) : t('button')}
         onClick={() => setOpen((value) => !value)}
-        className="relative grid size-11 place-items-center rounded-full text-foreground hover:bg-surface-subtle"
+        className="relative grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-surface-subtle hover:text-foreground"
       >
         <Inbox aria-hidden="true" className="size-5" />
         {unread ? (
@@ -102,7 +102,7 @@ export function NotificationsMenu() {
           id={panelId}
           role="region"
           aria-label={t('title')}
-          className="absolute right-0 z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
+          className="absolute right-0 z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-border bg-surface shadow-xl"
         >
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <h2 className="text-sm font-semibold">{t('title')}</h2>

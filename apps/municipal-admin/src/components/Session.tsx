@@ -117,7 +117,7 @@ export function UserMenu() {
     <div className="flex items-center gap-2">
       <span
         aria-hidden="true"
-        className="hidden size-10 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground ring-2 ring-primary-subtle sm:grid"
+        className="hidden size-8 shrink-0 place-items-center rounded-full bg-surface-subtle text-xs font-semibold text-foreground ring-1 ring-border sm:grid"
       >
         {initials}
       </span>

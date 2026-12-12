@@ -6,7 +6,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLElement>) {
     <section
       /* min-w-0: inside grids, wide content (tables) must scroll within the card
          instead of stretching the card past the viewport on phones. */
-      className={cn('min-w-0 rounded-2xl border border-border bg-surface shadow-xs', className)}
+      className={cn('min-w-0 rounded-lg border border-border bg-surface', className)}
       {...props}
     />
   );

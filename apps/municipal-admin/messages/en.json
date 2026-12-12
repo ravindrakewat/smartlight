@@ -8,6 +8,8 @@
     "consoleName": "Municipal Control Centre",
     "language": "Language",
     "skipToContent": "Skip to main content",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "navigation": "Main navigation",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
@@ -196,9 +198,8 @@
       "openStreets": "Open street view"
     },
     "hero": {
-      "title": "Control",
-      "accent": "Centre",
-      "description": "{city} · every street light, live."
+      "title": "Dashboard",
+      "description": "Real-time status and control of street lights · {city}"
     },
     "overview": {
       "title": "Pole status overview",
@@ -250,7 +251,35 @@
       "controller": "Controller",
       "noController": "Not fitted",
       "lastUpdate": "Last report",
-      "openPole": "Open {code}"
+      "openPole": "Open {code}",
+      "lamp": "Lamp",
+      "lampOn": "On · {value} %",
+      "lampOff": "Off",
+      "notReported": "Not reported",
+      "mode": "Mode",
+      "modeUntil": "until {time}",
+      "schedule": "Schedule",
+      "firmware": "Firmware",
+      "electrical": "Electrical",
+      "live": "Live",
+      "stale": "Last reading {time}",
+      "noReadings": "No readings yet",
+      "voltage": "RMS voltage",
+      "current": "RMS current",
+      "power": "Real power",
+      "apparent": "Apparent power",
+      "apparentHint": "V × A",
+      "powerFactor": "Power factor",
+      "energy": "Energy (meter)",
+      "brightness": "Brightness",
+      "notMeasured": "Not measured",
+      "staleNote": "Values are from the last report and may not match the lamp now.",
+      "lastCommand": "Last command",
+      "cmdWaiting": "Waiting for the controller to confirm",
+      "cmdQueued": "Queued: the controller is offline and gets it when it reconnects",
+      "cmdDone": "Confirmed by the controller {time}",
+      "cmdFailed": "The controller did not carry it out",
+      "cmdExpired": "Expired before the controller confirmed it"
     },
     "energy": {
       "title": "Energy consumption",
@@ -910,13 +939,20 @@
     },
     "map": {
       "title": "Live map",
-      "description": "Every pole, coloured by its current light status. Updates every minute.",
+      "description": "Every pole with its live health. Colour shows the controller state; a filled marker is lit, a ring is switched off. Updates every minute.",
       "asList": "View as list",
       "legend": "Legend",
       "empty": "No poles yet. Import poles to see them on the map.",
       "label": "Map of {count, plural, one {# pole} other {# poles}}",
       "open": "Open pole",
-      "attribution": "Map data © OpenStreetMap contributors, tiles by OpenFreeMap."
+      "attribution": "Map data © OpenStreetMap contributors, tiles by OpenFreeMap.",
+      "legendItems": {
+        "lit": "Online · lit",
+        "off": "Online · off",
+        "offline": "Offline",
+        "fault": "Faulty",
+        "unknown": "Unknown"
+      }
     }
   },
   "Settings": {

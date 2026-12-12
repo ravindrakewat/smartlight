@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 
 export const buttonVariants = cva(
   [
-    'inline-flex items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap',
+    'inline-flex items-center justify-center gap-2 rounded-md font-semibold whitespace-nowrap',
     'transition-colors duration-150 cursor-pointer select-none',
     'disabled:pointer-events-none disabled:opacity-50',
     '[&_svg]:size-[1.125em] [&_svg]:shrink-0',
@@ -13,11 +13,11 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover',
+        primary: 'bg-primary text-primary-foreground hover:bg-primary-hover',
         secondary: 'bg-primary-subtle text-primary hover:bg-surface-subtle',
         outline: 'border border-border bg-surface text-foreground hover:bg-surface-subtle',
         ghost: 'text-foreground hover:bg-surface-subtle',
-        danger: 'bg-danger text-danger-foreground shadow-sm hover:opacity-90',
+        danger: 'bg-danger text-danger-foreground hover:opacity-90',
       },
       /* md and lg meet the 44px minimum touch target (WCAG 2.5.5). */
       size: {

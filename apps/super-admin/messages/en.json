@@ -8,6 +8,8 @@
     "consoleName": "Platform Console",
     "language": "Language",
     "skipToContent": "Skip to main content",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "navigation": "Main navigation",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
