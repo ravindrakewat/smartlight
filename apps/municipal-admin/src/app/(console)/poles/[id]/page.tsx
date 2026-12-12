@@ -19,6 +19,7 @@ import {
   Activity,
   ArrowLeft,
   CalendarClock,
+  Car,
   Clock,
   Cpu,
   ExternalLink,
@@ -33,6 +34,7 @@ import {
   Tag,
   Thermometer,
   TriangleAlert,
+  Waves,
   Wifi,
   WifiOff,
   Zap,
@@ -46,13 +48,20 @@ import { CommandHistory } from '@/components/lighting/CommandHistory';
 import { ControlPanel } from '@/components/lighting/ControlPanel';
 import { PoleQuickActions } from '@/components/lighting/PoleQuickActions';
 import { PowerChart } from '@/components/lighting/PowerChart';
+import {
+  VOLTAGE_LIMITS,
+  VOLTAGE_TONE,
+  VoltageChart,
+  voltageStatus,
+} from '@/components/lighting/VoltageChart';
 import { STREET_STATUS } from '@/components/lighting/ZoneStreet';
 import { useSessionUser } from '@/components/Session';
 import { api } from '@/lib/api';
 import { STALE_MS } from '@/lib/freshness';
 
 const CONTROLLERS = new Set(['SUPER_ADMIN', 'MUNICIPAL_ADMIN', 'SUPERVISOR', 'OPERATOR']);
-const LIVE_REFRESH_MS = 15_000;
+/** Short for the bench demo: controllers report a voltage change within seconds. */
+const LIVE_REFRESH_MS = 5_000;
 /**
  * Re-read after a command: the worker picks commands up every 1.5 s and the controller
  * reports its new state right after applying one, so most changes show at the first or
@@ -250,6 +259,12 @@ export default function PoleDetailPage() {
   const quality = signalQuality(device.rssiDbm);
   const lampTone: TileTone =
     info.lightStatus === 'FAULT' ? 'danger' : device.lampOn ? 'lamp' : 'neutral';
+  // Mains voltage: status in words (not colour alone) and the 24 h range without outages.
+  const voltageNow = device.voltageV === null ? null : voltageStatus(device.voltageV);
+  const supplied = readings
+    .map((reading) => reading.voltageV)
+    .filter((volts) => voltageStatus(volts) !== 'noSupply');
+  const volts = (value: number) => format.number(value, { maximumFractionDigits: 0 });
 
   return (
     <>
@@ -348,13 +363,25 @@ export default function PoleDetailPage() {
                   <ReadingTile
                     label={t('readings.power')}
                     icon={<Zap />}
-                    value={`${number(device.powerW)} W`}
+                    value={
+                      // Shown as voltage x current (apparent power, VA), as asked for the bench
+                      // demo. Energy and the chart stay on real power (W), which billing uses.
+                      device.voltageV === null || device.currentA === null
+                        ? `${number(device.powerW)} W`
+                        : `${number(device.voltageV * device.currentA)} VA`
+                    }
+                    detail={
+                      device.powerW === null || device.voltageV === null || device.currentA === null
+                        ? undefined
+                        : t('readings.realPower', { value: number(device.powerW) })
+                    }
                   />
                   <ReadingTile
                     label={t('readings.voltage')}
-                    tone="success"
+                    tone={voltageNow === null ? 'neutral' : VOLTAGE_TONE[voltageNow]}
                     icon={<Plug />}
                     value={`${number(device.voltageV, 0)} V`}
+                    detail={voltageNow === null ? undefined : t(`voltage.status.${voltageNow}`)}
                   />
                   <ReadingTile
                     label={t('readings.current')}
@@ -362,10 +389,33 @@ export default function PoleDetailPage() {
                     value={`${number(device.currentA, 2)} A`}
                   />
                   <ReadingTile
+                    label={t('readings.powerFactor')}
+                    icon={<Waves />}
+                    value={number(device.powerFactor, 2)}
+                  />
+                  <ReadingTile
+                    label={t('readings.vehicle')}
+                    tone={device.motionDetected ? 'warning' : 'neutral'}
+                    icon={<Car />}
+                    value={
+                      device.motionDetected === null
+                        ? '—'
+                        : device.motionDetected
+                          ? t('readings.vehicleSeen')
+                          : t('readings.vehicleNone')
+                    }
+                  />
+                  <ReadingTile
                     label={t('readings.energy')}
                     tone="success"
                     icon={<Leaf />}
-                    value={`${number(device.energyWh === null ? null : device.energyWh / 1000, 1)} kWh`}
+                    value={
+                      device.energyWh === null
+                        ? '—'
+                        : device.energyWh < 1000 // a new or bench controller: Wh, not 0 kWh
+                          ? `${number(device.energyWh, 1)} Wh`
+                          : `${number(device.energyWh / 1000, 1)} kWh`
+                    }
                   />
                   <ReadingTile
                     label={t('readings.signal')}
@@ -436,6 +486,41 @@ export default function PoleDetailPage() {
                 />
               ) : (
                 <PowerChart readings={readings} />
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Plug aria-hidden="true" className="size-5 text-primary" />
+                {t('voltage.title')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {readings.length < 2 ? (
+                <EmptyState
+                  icon={<Activity />}
+                  title={t('power.empty')}
+                  description={t('power.emptyBody')}
+                />
+              ) : supplied.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t('voltage.none')}</p>
+              ) : (
+                <VoltageChart
+                  readings={readings}
+                  label={t('voltage.label', {
+                    min: volts(Math.min(...supplied)),
+                    max: volts(Math.max(...supplied)),
+                  })}
+                  summary={t('voltage.summary', {
+                    latest: volts(supplied.at(-1)!),
+                    min: volts(Math.min(...supplied)),
+                    max: volts(Math.max(...supplied)),
+                  })}
+                  lowLabel={t('voltage.lowLimit', { value: VOLTAGE_LIMITS.low })}
+                  highLabel={t('voltage.highLimit', { value: VOLTAGE_LIMITS.high })}
+                />
               )}
             </CardContent>
           </Card>
