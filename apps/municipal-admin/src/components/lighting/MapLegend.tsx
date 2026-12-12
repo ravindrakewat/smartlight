@@ -4,7 +4,7 @@ import type { PoleMapItemDto } from '@smart-light/shared';
 import { cn } from '@smart-light/ui';
 import { useFormatter, useTranslations } from 'next-intl';
 
-type LegendKey = 'lit' | 'off' | 'offline' | 'fault' | 'unknown';
+export type LegendKey = 'lit' | 'off' | 'offline' | 'fault' | 'unknown';
 
 /** Marker samples, drawn exactly like the map draws them (filled = lit, ring = off). */
 const SWATCH: Record<LegendKey, string> = {
@@ -15,9 +15,10 @@ const SWATCH: Record<LegendKey, string> = {
   unknown: 'bg-muted-foreground',
 };
 
-const KEYS: LegendKey[] = ['lit', 'off', 'offline', 'fault', 'unknown'];
+export const LEGEND_KEYS: LegendKey[] = ['lit', 'off', 'offline', 'fault', 'unknown'];
 
-function legendKey(pole: PoleMapItemDto): LegendKey {
+/** The marker group a pole is drawn in; the map filters use the same groups. */
+export function legendKey(pole: PoleMapItemDto): LegendKey {
   switch (pole.lightStatus) {
     case 'ON':
     case 'DIMMED':
@@ -64,7 +65,7 @@ export function MapLegend({
         className,
       )}
     >
-      {KEYS.map((key) => (
+      {LEGEND_KEYS.map((key) => (
         <li key={key} className="flex items-center gap-2">
           <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', SWATCH[key])} />
           <span className="text-muted-foreground">{t(key)}</span>

@@ -10,6 +10,7 @@ import {
   Select,
   Skeleton,
   cn,
+  FilterChips,
 } from '@smart-light/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
@@ -166,28 +167,16 @@ function WorkOrdersView() {
       </section>
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div role="tablist" aria-label={t('filters.label')} className="flex flex-wrap gap-2">
-          {(Object.keys(FILTERS) as FilterKey[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={filter === key}
-              onClick={() => navigate({ filter: key })}
-              className={cn(
-                'min-h-10 cursor-pointer rounded-full border px-4 text-sm font-semibold transition-colors',
-                filter === key
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-surface text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t(`filters.${key}`)}
-              {counts[key] !== undefined ? (
-                <span className="ml-1.5 tabular-nums opacity-80">({number(counts[key])})</span>
-              ) : null}
-            </button>
-          ))}
-        </div>
+        <FilterChips
+          label={t('filters.label')}
+          value={filter}
+          onChange={(key) => navigate({ filter: key })}
+          options={(Object.keys(FILTERS) as FilterKey[]).map((key) => ({
+            value: key,
+            label: t(`filters.${key}`),
+            count: counts[key] !== undefined ? number(counts[key]) : undefined,
+          }))}
+        />
         {canFilterByTechnician ? (
           <div className="grid w-full gap-1 sm:w-80">
             <label htmlFor="technician-filter" className="text-sm font-medium">

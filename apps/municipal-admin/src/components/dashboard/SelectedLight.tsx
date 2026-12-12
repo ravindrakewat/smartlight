@@ -21,12 +21,11 @@ import { ControlPanel } from '@/components/lighting/ControlPanel';
 import { PowerChart } from '@/components/lighting/PowerChart';
 import { STREET_STATUS } from '@/components/lighting/ZoneStreet';
 import { api } from '@/lib/api';
+import { STALE_MS } from '@/lib/freshness';
 
 const REFRESH_MS = 15_000;
 /** Same follow-up reads as the pole page after a command. */
 const COMMAND_REFRESH_MS = [1_500, 4_000, 8_000] as const;
-/** A reading older than this is shown as stale, not live. */
-const STALE_MS = 15 * 60_000;
 const MODES = new Set(['auto', 'manual', 'failsafe']);
 
 type Device = NonNullable<PoleLiveDto['device']>;

@@ -49,6 +49,7 @@ import { PowerChart } from '@/components/lighting/PowerChart';
 import { STREET_STATUS } from '@/components/lighting/ZoneStreet';
 import { useSessionUser } from '@/components/Session';
 import { api } from '@/lib/api';
+import { STALE_MS } from '@/lib/freshness';
 
 const CONTROLLERS = new Set(['SUPER_ADMIN', 'MUNICIPAL_ADMIN', 'SUPERVISOR', 'OPERATOR']);
 const LIVE_REFRESH_MS = 15_000;
@@ -58,8 +59,6 @@ const LIVE_REFRESH_MS = 15_000;
  * second refresh; the last catches a slow link.
  */
 const COMMAND_REFRESH_MS = [1_500, 4_000, 8_000] as const;
-/** Older readings than this are flagged: the controller may be online but silent. */
-const STALE_MS = 15 * 60_000;
 
 type TileTone = 'lamp' | 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 

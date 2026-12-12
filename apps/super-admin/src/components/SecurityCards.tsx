@@ -173,6 +173,8 @@ export function SecurityCards() {
                 revokeOthers: tSessions('revokeOthers'),
                 revoked: (count) => tSessions('revoked', { count }),
                 none: tSessions('none'),
+                showAll: (count) => tSessions('showAll', { count }),
+                showFewer: tSessions('showFewer'),
               }}
             />
           ) : (

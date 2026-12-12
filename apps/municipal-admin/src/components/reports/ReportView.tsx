@@ -403,9 +403,7 @@ export function ReportView({ summary, breakdown, days, printable }: ReportViewPr
                 key={row.faultType}
                 className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 text-sm"
               >
-                <span className="truncate">
-                  {faultLabel(row.faultType === 'UNSPECIFIED' ? null : row.faultType)}
-                </span>
+                <span className="truncate">{faultLabel(row.faultType)}</span>
                 <progress
                   aria-hidden="true"
                   max={maxFault}

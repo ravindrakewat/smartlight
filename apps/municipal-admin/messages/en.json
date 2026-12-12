@@ -430,6 +430,9 @@
     },
     "controllerOnline": "Online",
     "controllerOffline": "Offline",
+    "controllerSilent": "Online · not reporting",
+    "lastSeen": "last report {ago}",
+    "neverSeen": "never reported",
     "noController": "Not fitted",
     "empty": "No poles match your search.",
     "total": "{count, plural, one {# pole} other {# poles}}",
@@ -939,7 +942,7 @@
     },
     "map": {
       "title": "Live map",
-      "description": "Every pole with its live health. Colour shows the controller state; a filled marker is lit, a ring is switched off. Updates every minute.",
+      "description": "Every pole with its live health. Choose a pole to see its readings and switch it. A filled marker is lit, a ring is switched off.",
       "asList": "View as list",
       "legend": "Legend",
       "empty": "No poles yet. Import poles to see them on the map.",
@@ -952,7 +955,9 @@
         "offline": "Offline",
         "fault": "Faulty",
         "unknown": "Unknown"
-      }
+      },
+      "filterAll": "All poles",
+      "filterLabel": "Show on the map"
     }
   },
   "Settings": {
@@ -1084,7 +1089,9 @@
     "since": "Since {date}",
     "revokeOthers": "Sign out all other devices",
     "revoked": "{count, plural, =0 {No other device was signed in.} one {# device signed out.} other {# devices signed out.}}",
-    "none": "No active sessions."
+    "none": "No active sessions.",
+    "showAll": "Show all {count} sessions",
+    "showFewer": "Show fewer"
   },
   "Reports": {
     "title": "Reports",
@@ -1269,8 +1276,8 @@
       "average": "Average per day",
       "perDay": "per day",
       "load": "Current load",
-      "loadNote": "{count} reporting",
-      "reporting": "Controllers reporting",
+      "loadNote": "{count} reporting now",
+      "reporting": "Reported in this period",
       "ofControllers": "of {total}"
     },
     "chart": {
@@ -1291,7 +1298,8 @@
       "date": "Date",
       "month": "Month",
       "kwh": "kWh",
-      "share": "Share"
+      "share": "Share",
+      "zeroNote": "A day with no readings shows 0 kWh."
     }
   },
   "Faults": {

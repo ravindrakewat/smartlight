@@ -48,7 +48,8 @@ export function LightStatusLabel({ status }: { status: LightStatusName }) {
 export function useFaultLabel(): (fault: string | null) => string {
   const t = useTranslations('Fault');
   return (fault) => {
-    const key = fault ?? 'unknown';
+    // Reports group work orders without a fault type under 'UNSPECIFIED'.
+    const key = fault && fault !== 'UNSPECIFIED' ? fault : 'unknown';
     return t.has(key as Parameters<typeof t>[0]) ? t(key as Parameters<typeof t>[0]) : key;
   };
 }

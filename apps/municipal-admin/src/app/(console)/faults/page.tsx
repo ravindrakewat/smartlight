@@ -316,7 +316,7 @@ export default function FaultsPage() {
                           width={faultPeak > 0 ? Math.max(2, (fault.count / faultPeak) * 100) : 0}
                           height="4"
                           rx="2"
-                          className="fill-danger"
+                          className="fill-primary"
                         />
                       </svg>
                     </li>

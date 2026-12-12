@@ -281,7 +281,7 @@ export default function StaffPage() {
                             </td>
                             <td className="py-3 pr-4 text-right whitespace-nowrap">
                               {manageable ? (
-                                <div className="flex flex-col items-end gap-0.5">
+                                <div className="flex flex-wrap items-center justify-end gap-1">
                                   <Button
                                     size="sm"
                                     variant="ghost"

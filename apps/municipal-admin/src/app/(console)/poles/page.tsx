@@ -1,32 +1,84 @@
 'use client';
 
-import { LIGHT_STATUSES, type LightStatusName, type PoleDto } from '@smart-light/shared';
+import type { LightStatusName, PoleDto, PoleMapItemDto } from '@smart-light/shared';
 import {
   Alert,
   Button,
   Card,
   EmptyState,
+  FilterChips,
   Input,
   Pagination,
-  Select,
   Skeleton,
   StreetLightIcon,
+  type FilterChipOption,
+  type Tone,
 } from '@smart-light/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { FileUp, Printer, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useFormatter, useTranslations } from 'next-intl';
-import { Suspense, useEffect, useId, useState } from 'react';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
+import { Suspense, useEffect, useId, useMemo, useState } from 'react';
 import { LightStatusLabel } from '@/components/labels';
 import { LiveRoad } from '@/components/lighting/LiveRoad';
 import { useSessionUser } from '@/components/Session';
 import { api } from '@/lib/api';
+import { isStale } from '@/lib/freshness';
 import { ConsoleHero } from '@/components/shell/ConsoleHero';
 
 const PAGE_SIZE = 25;
 /** Mirrors the API's asset-editor roles; the API still enforces them. */
 const ASSET_EDITORS = new Set(['SUPER_ADMIN', 'MUNICIPAL_ADMIN', 'SUPERVISOR']);
+
+/** Filter order: problems first after the working states, as an operator scans them. */
+const STATUS_CHIPS: { status: LightStatusName; tone: Tone }[] = [
+  { status: 'ON', tone: 'success' },
+  { status: 'DIMMED', tone: 'info' },
+  { status: 'OFF', tone: 'neutral' },
+  { status: 'FAULT', tone: 'danger' },
+  { status: 'OFFLINE', tone: 'warning' },
+  { status: 'UNKNOWN', tone: 'neutral' },
+];
+
+/** Controller column: online and reporting, online but silent, offline or not fitted. */
+function ControllerCell({ device }: { device: PoleDto['device'] }) {
+  const t = useTranslations('Poles');
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
+  if (!device) return <span className="text-muted-foreground">{t('noController')}</span>;
+  const seen = device.lastSeenAt ? new Date(device.lastSeenAt) : null;
+  const silent = device.online && isStale(device.lastSeenAt, now);
+  const state = !device.online ? 'offline' : silent ? 'silent' : 'online';
+  const tone = { online: 'text-success', silent: 'text-warning', offline: 'text-warning' }[state];
+  return (
+    <>
+      <span className={`font-medium ${tone}`}>
+        {state === 'online'
+          ? t('controllerOnline')
+          : state === 'silent'
+            ? t('controllerSilent')
+            : t('controllerOffline')}
+      </span>
+      <span className="block text-xs text-muted-foreground">
+        <span className="font-mono">{device.deviceId}</span>
+        {' · '}
+        {seen ? (
+          <time
+            dateTime={device.lastSeenAt ?? undefined}
+            title={format.dateTime(seen, { dateStyle: 'medium', timeStyle: 'short' })}
+          >
+            {t('lastSeen', {
+              ago: format.relativeTime(new Date(Math.min(seen.getTime(), now.getTime())), now),
+            })}
+          </time>
+        ) : (
+          t('neverSeen')
+        )}
+      </span>
+    </>
+  );
+}
 
 function PolesView() {
   const t = useTranslations('Poles');
@@ -35,7 +87,6 @@ function PolesView() {
   const format = useFormatter();
   const user = useSessionUser();
   const searchId = useId();
-  const statusId = useId();
 
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get('search') ?? '';
@@ -65,6 +116,29 @@ function PolesView() {
       }),
     placeholderData: keepPreviousData,
   });
+
+  /** Counts for the filters come from the same live list the map uses. */
+  const allPoles = useQuery({
+    queryKey: ['pole-map'],
+    queryFn: () => api.request<PoleMapItemDto[]>('/v1/poles/map'),
+    refetchInterval: 60_000,
+  });
+  const chips = useMemo<FilterChipOption<LightStatusName | ''>[]>(() => {
+    const counts = new Map<LightStatusName, number>();
+    for (const pole of allPoles.data ?? []) {
+      counts.set(pole.lightStatus, (counts.get(pole.lightStatus) ?? 0) + 1);
+    }
+    const count = (value: number) => (allPoles.data ? format.number(value) : undefined);
+    return [
+      { value: '', label: t('allStatuses'), count: count(allPoles.data?.length ?? 0) },
+      ...STATUS_CHIPS.map(({ status: value, tone }) => ({
+        value,
+        label: tLight(value),
+        tone,
+        count: count(counts.get(value) ?? 0),
+      })),
+    ];
+  }, [allPoles.data, format, t, tLight]);
 
   return (
     <>
@@ -97,8 +171,8 @@ function PolesView() {
         }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_14rem]">
-        <div className="relative">
+      <div className="mb-4 grid gap-3">
+        <div className="relative max-w-xl">
           <label htmlFor={searchId} className="sr-only">
             {t('search')}
           </label>
@@ -115,29 +189,16 @@ function PolesView() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        <div>
-          <label htmlFor={statusId} className="sr-only">
-            {t('statusFilter')}
-          </label>
-          <Select
-            id={statusId}
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value as LightStatusName | '');
-              setPage(1);
-            }}
-          >
-            <option value="">{t('allStatuses')}</option>
-            {LIGHT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {tLight(value)}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <FilterChips
+          label={t('statusFilter')}
+          options={chips}
+          value={status}
+          onChange={(value) => {
+            setStatus(value);
+            setPage(1);
+          }}
+        />
       </div>
-
-      <LiveRoad statusFilter={status} />
 
       {error ? (
         <Alert tone="danger" title={tCommon('errorTitle')}>
@@ -158,58 +219,44 @@ function PolesView() {
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[48rem] text-left text-sm">
               <thead className="bg-surface-subtle/60">
-                <tr className="text-muted-foreground">
-                  <th scope="col" className="px-5 py-3 font-medium">
+                <tr className="text-xs text-muted-foreground">
+                  <th scope="col" className="px-5 py-2.5 font-medium">
                     {t('columns.code')}
                   </th>
-                  <th scope="col" className="px-3 py-3 font-medium">
-                    {t('columns.zone')}
-                  </th>
-                  <th scope="col" className="px-3 py-3 font-medium">
-                    {t('columns.address')}
-                  </th>
-                  <th scope="col" className="px-3 py-3 font-medium">
+                  <th scope="col" className="px-3 py-2.5 font-medium">
                     {t('columns.status')}
                   </th>
-                  <th scope="col" className="px-5 py-3 font-medium">
+                  <th scope="col" className="px-3 py-2.5 font-medium">
                     {t('columns.controller')}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    {t('columns.zone')}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    {t('columns.address')}
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {data.items.map((pole) => (
                   <tr key={pole.id} className="hover:bg-surface-subtle/50">
-                    <th scope="row" className="px-5 py-3 font-mono font-medium">
+                    <th scope="row" className="px-5 py-2.5 font-mono font-medium">
                       <Link href={`/poles/${pole.id}`} className="text-primary hover:underline">
                         {pole.code}
                       </Link>
                     </th>
-                    <td className="px-3 py-3">{pole.zone?.name ?? '—'}</td>
-                    <td className="px-3 py-3">
+                    <td className="px-3 py-2.5">
+                      <LightStatusLabel status={pole.lightStatus} />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <ControllerCell device={pole.device} />
+                    </td>
+                    <td className="px-3 py-2.5">{pole.zone?.name ?? '—'}</td>
+                    <td className="px-3 py-2.5">
                       {pole.address ?? '—'}
                       {pole.ward ? (
                         <span className="block text-xs text-muted-foreground">{pole.ward}</span>
                       ) : null}
-                    </td>
-                    <td className="px-3 py-3">
-                      <LightStatusLabel status={pole.lightStatus} />
-                    </td>
-                    <td className="px-5 py-3">
-                      {pole.device ? (
-                        <>
-                          <span className={pole.device.online ? 'text-success' : 'text-warning'}>
-                            {pole.device.online ? t('controllerOnline') : t('controllerOffline')}
-                          </span>
-                          <span className="block font-mono text-xs text-muted-foreground">
-                            {pole.device.deviceId}
-                            {pole.device.lastSeenAt
-                              ? ` · ${format.dateTime(new Date(pole.device.lastSeenAt), { dateStyle: 'short', timeStyle: 'short' })}`
-                              : ''}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground">{t('noController')}</span>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -235,6 +282,10 @@ function PolesView() {
           }}
         />
       ) : null}
+
+      <div className="mt-6">
+        <LiveRoad statusFilter={status} />
+      </div>
     </>
   );
 }

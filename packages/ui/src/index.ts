@@ -15,6 +15,11 @@ export {
 } from './components/Card';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState';
 export {
+  FilterChips,
+  type FilterChipOption,
+  type FilterChipsProps,
+} from './components/FilterChips';
+export {
   LanguageSwitcher,
   type LanguageOption,
   type LanguageSwitcherProps,

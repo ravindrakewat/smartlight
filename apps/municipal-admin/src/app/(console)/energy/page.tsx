@@ -253,7 +253,9 @@ function EnergyContent() {
                       <th scope="row" className="py-2 pr-2 pl-4 font-normal">
                         {bucketLabel(row.date)}
                       </th>
-                      <td className="px-2 py-2 text-right font-semibold tabular-nums">
+                      <td
+                        className={`px-2 py-2 text-right tabular-nums ${row.energyKWh > 0 ? 'font-semibold' : 'text-muted-foreground'}`}
+                      >
                         {kwh(row.energyKWh)}
                       </td>
                       <td className="py-2 pr-4 pl-2 text-right text-muted-foreground tabular-nums">
@@ -268,6 +270,7 @@ function EnergyContent() {
                   ))}
                 </tbody>
               </table>
+              <p className="px-4 pt-3 text-xs text-muted-foreground">{t('table.zeroNote')}</p>
             </div>
           )}
         </Panel>

@@ -411,6 +411,8 @@
     "since": "Since {date}",
     "revokeOthers": "Sign out all other devices",
     "revoked": "{count, plural, =0 {No other device was signed in.} one {# device signed out.} other {# devices signed out.}}",
-    "none": "No active sessions."
+    "none": "No active sessions.",
+    "showAll": "Show all {count} sessions",
+    "showFewer": "Show fewer"
   }
 }

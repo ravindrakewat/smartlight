@@ -8,16 +8,16 @@ import {
   Card,
   cn,
   EmptyState,
+  FilterChips,
   KpiCard,
   Pagination,
-  Select,
   Skeleton,
 } from '@smart-light/ui';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CircleAlert, Info, TriangleAlert } from 'lucide-react';
+import { Bell, BellOff, CircleAlert, ClipboardList, Info, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useFaultLabel } from '@/components/labels';
 import { useSessionUser } from '@/components/Session';
 import { ConsoleHero } from '@/components/shell/ConsoleHero';
@@ -29,7 +29,7 @@ const SEVERITY_TONE = { critical: 'danger', warning: 'warning', info: 'info' } a
 const SEVERITIES = ['critical', 'warning', 'info'] as const;
 const SEVERITY_BORDER = {
   critical: 'border-l-danger',
-  warning: 'border-l-brand',
+  warning: 'border-l-warning',
   info: 'border-l-primary',
 } as const;
 const SEVERITY_ICON_CLASS = {
@@ -56,7 +56,6 @@ export default function AlertsPage() {
   const faultLabel = useFaultLabel();
   const user = useSessionUser();
   const queryClient = useQueryClient();
-  const showId = useId();
 
   const [open, setOpen] = useState(true);
   const [severity, setSeverity] = useState<'' | DeviceEventDto['severity']>('');
@@ -135,23 +134,19 @@ export default function AlertsPage() {
         ))}
       </section>
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="w-full sm:w-64">
-          <label htmlFor={showId} className="mb-1 block text-sm font-medium">
-            {t('show')}
-          </label>
-          <Select
-            id={showId}
-            value={open ? 'open' : 'all'}
-            onChange={(event) => {
-              setOpen(event.target.value === 'open');
-              setPage(1);
-            }}
-          >
-            <option value="open">{t('openOnly')}</option>
-            <option value="all">{t('all')}</option>
-          </Select>
-        </div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <FilterChips
+          label={t('show')}
+          value={open ? 'open' : 'all'}
+          options={[
+            { value: 'open', label: t('openOnly') },
+            { value: 'all', label: t('all') },
+          ]}
+          onChange={(value) => {
+            setOpen(value === 'open');
+            setPage(1);
+          }}
+        />
         {alerts.data ? (
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {t('total', { count: alerts.data.pagination.totalItems })}
@@ -184,14 +179,14 @@ export default function AlertsPage() {
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <thead className="bg-surface-subtle/60">
-                <tr className="text-muted-foreground">
+                <tr className="text-xs text-muted-foreground">
                   <th scope="col" className="px-5 py-3 font-medium">
                     {t('columns.alert')}
                   </th>
-                  <th scope="col" className="px-3 py-3 font-medium">
+                  <th scope="col" className="px-3 py-2.5 font-medium">
                     {t('columns.pole')}
                   </th>
-                  <th scope="col" className="px-3 py-3 font-medium">
+                  <th scope="col" className="px-3 py-2.5 font-medium">
                     {t('columns.when')}
                   </th>
                   <th scope="col" className="px-5 py-3 font-medium">
@@ -204,16 +199,16 @@ export default function AlertsPage() {
                   <tr
                     key={alert.id}
                     className={cn(
-                      'border-l-4 hover:bg-surface-subtle/50',
+                      'border-l-2 hover:bg-surface-subtle/50',
                       alert.resolvedAt ? 'border-l-border' : SEVERITY_BORDER[alert.severity],
                     )}
                   >
-                    <th scope="row" className="py-3 pr-3 pl-4 font-normal">
+                    <th scope="row" className="py-2.5 pr-3 pl-4 font-normal">
                       <span className="flex flex-wrap items-center gap-2">
                         <span
                           aria-hidden="true"
                           className={cn(
-                            '[&_svg]:size-5',
+                            '[&_svg]:size-4',
                             alert.resolvedAt
                               ? 'text-muted-foreground'
                               : SEVERITY_ICON_CLASS[alert.severity],
@@ -237,7 +232,7 @@ export default function AlertsPage() {
                         <span className="block text-xs text-muted-foreground">{alert.message}</span>
                       ) : null}
                     </th>
-                    <td className="px-3 py-3">
+                    <td className="px-3 py-2.5">
                       {alert.pole ? (
                         <Link
                           href={`/poles/${alert.pole.id}`}
@@ -254,7 +249,7 @@ export default function AlertsPage() {
                         </span>
                       ) : null}
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
+                    <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">
                       <time
                         dateTime={alert.receivedAt}
                         title={format.dateTime(new Date(alert.receivedAt), {
@@ -265,15 +260,15 @@ export default function AlertsPage() {
                         {format.relativeTime(new Date(alert.receivedAt), now)}
                       </time>
                     </td>
-                    <td className="py-3 pr-4 text-right whitespace-nowrap">
-                      <div className="flex flex-col items-end gap-0.5">
+                    <td className="py-2.5 pr-4 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-2">
                         {alert.workOrderId ? (
-                          <Link
-                            href={`/work-orders/${alert.workOrderId}`}
-                            className="text-sm font-semibold text-primary hover:underline"
-                          >
-                            {t('workOrder')}
-                          </Link>
+                          <Button asChild size="sm" variant="secondary">
+                            <Link href={`/work-orders/${alert.workOrderId}`}>
+                              <ClipboardList aria-hidden="true" />
+                              {t('workOrder')}
+                            </Link>
+                          </Button>
                         ) : null}
                         {!alert.resolvedAt && RESOLVERS.has(user.role) ? (
                           <Button

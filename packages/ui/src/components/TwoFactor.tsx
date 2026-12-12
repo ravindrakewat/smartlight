@@ -475,7 +475,13 @@ export interface SessionsLabels {
   revokeOthers: string;
   revoked: (count: number) => string;
   none: string;
+  /** "Show all 112 sessions"; without it every session is listed. */
+  showAll?: (count: number) => string;
+  showFewer?: string;
 }
+
+/** Sessions listed before "Show all", the current one always among them. */
+const SESSIONS_SHOWN = 6;
 
 /** Short device name from a user-agent string, e.g. "Chrome on Windows". */
 function deviceName(userAgent: string | null): string | null {
@@ -516,16 +522,41 @@ export function SessionsList({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const others = sessions.filter((session) => !session.current).length;
+  const ordered = [
+    ...sessions.filter((session) => session.current),
+    ...sessions.filter((session) => !session.current),
+  ];
+  const collapsible = Boolean(labels.showAll) && ordered.length > SESSIONS_SHOWN;
+  const shown = collapsible && !expanded ? ordered.slice(0, SESSIONS_SHOWN) : ordered;
+
+  const revokeButton = (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={busy || others === 0}
+      onClick={() => {
+        setBusy(true);
+        void onRevokeOthers().then((count) => {
+          setBusy(false);
+          setMessage(labels.revoked(count));
+        });
+      }}
+    >
+      {labels.revokeOthers}
+    </Button>
+  );
 
   return (
     <div className="grid gap-3">
       {message ? <Alert tone="success">{message}</Alert> : null}
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      {collapsible ? <div>{revokeButton}</div> : null}
+      <ul className="divide-y divide-border rounded-md border border-border">
         {sessions.length === 0 ? (
           <li className="p-3 text-sm text-muted-foreground">{labels.none}</li>
         ) : (
-          sessions.map((session) => (
+          shown.map((session) => (
             <li key={session.id} className="flex items-center gap-3 p-3 text-sm">
               <span aria-hidden="true" className="text-muted-foreground [&_svg]:size-5">
                 {session.client === 'mobile' ? <Smartphone /> : <Laptop />}
@@ -546,22 +577,20 @@ export function SessionsList({
           ))
         )}
       </ul>
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy || others === 0}
-          onClick={() => {
-            setBusy(true);
-            void onRevokeOthers().then((count) => {
-              setBusy(false);
-              setMessage(labels.revoked(count));
-            });
-          }}
-        >
-          {labels.revokeOthers}
-        </Button>
-      </div>
+      {collapsible ? (
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? labels.showFewer : labels.showAll?.(ordered.length)}
+          </Button>
+        </div>
+      ) : (
+        <div>{revokeButton}</div>
+      )}
     </div>
   );
 }
