@@ -493,6 +493,42 @@ describe('MQTT bridge (real broker)', () => {
       await bridge.stop();
     }
   });
+
+  it('sends a city-wide switch to every controller in one outbox pass', async () => {
+    const city = await setupCity();
+    const devices = [];
+    for (let index = 0; index < 60; index++) {
+      devices.push((await city.makePole()).device!.id);
+    }
+    const bridge = startMqttBridge({
+      url: `mqtt://127.0.0.1:${port}`,
+      clientId: `test-bridge-${uniqueSuffix()}`,
+      outboxIntervalMs: 60_000,
+    });
+    try {
+      await new Promise<void>((resolve) => {
+        if (bridge.client.connected) resolve();
+        else bridge.client.once('connect', () => resolve());
+      });
+      const response = await request(app)
+        .post('/api/v1/lighting/commands')
+        .set(city.auth as Auth)
+        .send({
+          target: { type: 'city' },
+          control: { action: 'on', dimPercent: 80, durationMinutes: 30 },
+        });
+      expect(response.body.data.queued).toBe(devices.length);
+
+      // More than one publish chunk; other tests' leftovers may be sent too.
+      expect(await bridge.flushOutbox()).toBeGreaterThanOrEqual(devices.length);
+      const stillPending = await prisma.deviceCommand.count({
+        where: { deviceId: { in: devices }, status: 'PENDING' },
+      });
+      expect(stillPending).toBe(0);
+    } finally {
+      await bridge.stop();
+    }
+  });
 });
 
 async function waitFor(check: () => Promise<boolean>, timeoutMs = 5_000): Promise<void> {

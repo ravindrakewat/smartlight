@@ -24,6 +24,12 @@ import { logger } from '../utils/logger';
 /** Controllers send small JSON documents; anything bigger is not ours. */
 const MAX_PAYLOAD_BYTES = 16 * 1024;
 const OUTBOX_BATCH = 200;
+/**
+ * Commands published at the same time. A city-wide switch queues one command per
+ * controller; sent one by one, each waits for the broker's QoS 1 reply and a database
+ * write, so a distant broker turns a few hundred commands into minutes.
+ */
+const PUBLISH_CONCURRENCY = 50;
 const EXPIRY_INTERVAL_MS = 60_000;
 
 const INBOUND_CHANNELS = [
@@ -133,24 +139,42 @@ export function startMqttBridge(options: MqttBridgeOptions): MqttBridge {
       include: { device: { select: { deviceId: true, tenant: { select: { slug: true } } } } },
     });
     let sent = 0;
-    for (const command of pending) {
-      const topic = buildDeviceTopic(
-        command.device.tenant.slug,
-        command.device.deviceId,
-        DeviceTopicChannel.Command,
+    for (let start = 0; start < pending.length; start += PUBLISH_CONCURRENCY) {
+      const chunk = pending.slice(start, start + PUBLISH_CONCURRENCY);
+      const results = await Promise.allSettled(
+        chunk.map((command) =>
+          client.publishAsync(
+            buildDeviceTopic(
+              command.device.tenant.slug,
+              command.device.deviceId,
+              DeviceTopicChannel.Command,
+            ),
+            JSON.stringify(command.payload),
+            { qos: 1 },
+          ),
+        ),
       );
-      try {
-        await client.publishAsync(topic, JSON.stringify(command.payload), { qos: 1 });
+      const published = chunk.filter((_, index) => results[index]?.status === 'fulfilled');
+      if (published.length > 0) {
+        // Only still-pending rows: an acknowledgement may already have arrived.
         await prisma.deviceCommand.updateMany({
-          where: { id: command.id, status: 'PENDING' },
+          where: { id: { in: published.map((command) => command.id) }, status: 'PENDING' },
           data: { status: 'SENT', sentAt: new Date() },
         });
-        sent++;
-      } catch (error) {
-        logger.error('Command publish failed', {
-          commandId: command.id,
-          errorMessage: error instanceof Error ? error.message : String(error),
-        });
+        sent += published.length;
+      }
+      const failed = results.flatMap((result, index) =>
+        result.status === 'rejected' ? [{ result, command: chunk[index] }] : [],
+      );
+      if (failed.length > 0) {
+        for (const { result, command } of failed) {
+          logger.error('Command publish failed', {
+            commandId: command?.id,
+            errorMessage:
+              result.reason instanceof Error ? result.reason.message : String(result.reason),
+          });
+        }
+        // The broker link is in trouble: leave the rest pending for the next tick.
         break;
       }
     }

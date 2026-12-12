@@ -2,9 +2,17 @@
 
 import type { ZoneDto } from '@smart-light/shared';
 import { Field, Select } from '@smart-light/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ControlPanel } from './ControlPanel';
+
+/**
+ * Re-read the lights after a zone or city switch: the worker sends the commands within
+ * a few seconds and each controller reports its new state right after applying it, so
+ * the street and counters catch up without waiting for the regular refresh.
+ */
+const GROUP_REFRESH_MS = [1_500, 4_000, 8_000, 15_000] as const;
 
 /** `city` or a zone id. */
 export type OverrideTarget = string;
@@ -51,6 +59,18 @@ export function GroupOverride({
   const t = useTranslations('Lighting.schedules.override');
   const [own, setOwn] = useState<OverrideTarget>('city');
   const target = controlled ?? own;
+  const queryClient = useQueryClient();
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const refreshSoon = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = GROUP_REFRESH_MS.map((delay) =>
+      setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['pole-map'] });
+        void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      }, delay),
+    );
+  };
   const targetName =
     target === 'city' ? t('city') : (zones?.find((zone) => zone.id === target)?.name ?? '');
 
@@ -64,6 +84,7 @@ export function GroupOverride({
         layout="tiles"
         target={target === 'city' ? { type: 'city' } : { type: 'zone', zoneId: target }}
         confirm={(action) => window.confirm(t(`confirm.${action}`, { target: targetName }))}
+        onSent={refreshSoon}
       />
     </>
   );
