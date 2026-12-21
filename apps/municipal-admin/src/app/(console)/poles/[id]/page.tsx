@@ -391,7 +391,14 @@ export default function PoleDetailPage() {
                   <ReadingTile
                     label={t('readings.powerFactor')}
                     icon={<Waves />}
-                    value={number(device.powerFactor, 2)}
+                    value={
+                      device.powerFactor === null
+                        ? '—'
+                        : format.number(device.powerFactor, {
+                            minimumFractionDigits: 3,
+                            maximumFractionDigits: 3,
+                          })
+                    }
                   />
                   <ReadingTile
                     label={t('readings.vehicle')}

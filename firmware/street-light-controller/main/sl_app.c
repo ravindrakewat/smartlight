@@ -121,6 +121,11 @@ static double round2(double value)
     return round(value * 100.0) / 100.0;
 }
 
+static double round3(double value)
+{
+    return round(value * 1000.0) / 1000.0;
+}
+
 static void lock(void)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -396,7 +401,7 @@ static void publish_telemetry(void)
     cJSON_AddNumberToObject(electrical, "powerW", valid ? round2(s_readings.power_w) : 0);
     cJSON_AddNumberToObject(electrical, "energyWh", round2(s_energy_wh));
     if (valid && s_readings.current_a > 0) {
-        cJSON_AddNumberToObject(electrical, "powerFactor", round2(s_readings.power_factor));
+        cJSON_AddNumberToObject(electrical, "powerFactor", round3(s_readings.power_factor));
     }
 
     cJSON *environment = cJSON_AddObjectToObject(root, "environment");

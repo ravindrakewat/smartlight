@@ -306,7 +306,7 @@ function Electrical({ device, stale, ago }: { device: Device; stale: boolean; ag
     { label: t('current'), value: number(device.currentA, 3), unit: 'A' },
     { label: t('power'), value: number(device.powerW, 1), unit: 'W' },
     { label: t('apparent'), value: number(apparent, 1), unit: 'VA', hint: t('apparentHint') },
-    { label: t('powerFactor'), value: number(device.powerFactor, 2), unit: '' },
+    { label: t('powerFactor'), value: number(device.powerFactor, 3), unit: '' },
     {
       label: t('energy'),
       value: device.energyWh === null ? null : number(device.energyWh / 1000, 2),
