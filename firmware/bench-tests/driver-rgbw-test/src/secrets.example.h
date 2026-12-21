@@ -2,7 +2,7 @@
 // secrets.h is git-ignored: never commit Wi-Fi or broker passwords.
 #pragma once
 
-// Router Wi-Fi: optional. Normally set from the phone page (hotspot "SmartLight-RGBW",
+// Router Wi-Fi: optional. Normally set from the phone page (hotspot "SmartLight-<DEVICE_ID>",
 // http://192.168.4.1 -> "Wi-Fi setup"); that choice is saved on the board and wins.
 // These are used only while nothing is saved. 2.4 GHz only.
 // #define WIFI_SSID "your-wifi-name"
@@ -26,4 +26,16 @@
 // Topic: sl/v1/<TENANT_ID>/<DEVICE_ID>/...  Must match a controller registered on a pole
 // in the database the worker writes to (local seed: sl-000001; production: see README).
 #define TENANT_ID "indore-mc"
-#define DEVICE_ID "sl-000001"
+#define DEVICE_ID "sl-000003"
+
+// ZMPT101B mains voltage sensor wired to this board (see README "Mains voltage"): 1 = yes.
+#define ZMPT_FITTED 0
+
+// ZMCT103C lamp current sensor (OUT -> 10k/20k divider -> GPIO 33 on esp32dev): 1 = wired.
+#define CURRENT_FITTED 0
+
+// HLK-LD2451 vehicle radar, OT1 wired to the radar pin (see README "Vehicle radar"): 1 = yes.
+#define RADAR_FITTED 0
+
+// Serial monitor: 1 = only the voltage sensor's lines (default), 0 = every log line.
+// #define SERIAL_VOLT_ONLY 0

@@ -4,7 +4,7 @@ Not production firmware. Production code: [`../../street-light-controller`](../.
 
 ## Phone control (no router needed)
 
-Join Wi-Fi `SmartLight-RGBW` (password `test12345`). The page opens by itself (captive portal,
+Join Wi-Fi `SmartLight-<DEVICE_ID>`, e.g. `SmartLight-sl-ind-000003` (password `test12345`; each board has its own name, `AP_SSID` in `secrets.h` overrides it). The page opens by itself (captive portal,
 "Sign in to network"); otherwise open http://192.168.4.1. The box at the top says, in words and
 colour, whether Wi-Fi and the cloud are connected and what to do if not.
 
@@ -57,4 +57,59 @@ somewhere public.
 
 Supported commands: `set_output`, `set_auto`, `set_config`, `reboot`. `set_schedule` and
 `ota_update` are rejected (no schedule on the bench: "auto" = fail-safe ON 100 %). Telemetry
-every 30 s with electrical readings 0 (no sensors fitted).
+every 30 s. `voltageV` comes from the ZMPT101B if fitted (below); current, power and energy are 0
+(no current sensor). `motionDetected` comes from the vehicle radar if fitted (below).
+
+## Mains voltage (ZMPT101B, optional)
+
+**Danger: the input side carries 230 V mains.** Wire it with the mains switched off, use a
+fused lead (0.5 A), keep the module in an insulated box, and never touch it while plugged in.
+
+| ZMPT101B pin    | Connect to                                                         |
+| --------------- | ------------------------------------------------------------------ |
+| Input L / N     | Mains live / neutral (through the fuse)                             |
+| VCC             | ESP32 **5V/VIN** (its op-amp cannot swing a full wave on 3.3 V)     |
+| GND             | ESP32 GND                                                           |
+| OUT             | 10 kΩ → ADC pin; 20 kΩ from ADC pin to GND (scales 0–5 V to 0–3.3 V) |
+
+ADC pin: GPIO 32 (esp32dev), GPIO 5 (ESP32-S3), GPIO 3 (ESP32-C3). Never connect OUT straight
+to the ESP32 when the module runs on 5 V: it can exceed 3.3 V and damage the pin.
+
+1. Set `#define ZMPT_FITTED 1` in `src/secrets.h` and flash.
+2. Serial monitor prints every 5 s: `Mains … V | ADC … mV rms, mid … mV`. `mid` should be about
+   1650 mV; otherwise check the wiring. Turn the module's blue pot until the ADC value is about
+   300 mV rms at 230 V (which way raises it differs between modules). `CLIP` means the wave is
+   cut off: turn it lower.
+3. Calibrate once: measure mains with a multimeter, enter the value on the phone page under
+   "Mains voltage" → "Calibrate". The board refuses while the wave is under 100 mV rms (ADC
+   noise would read as phantom volts with the mains off) or clipped. The factor is saved on the
+   board (survives restarts and re-flashing; "Calibration hatao" forgets it). Re-calibrate after
+   turning the pot.
+
+Uncalibrated or not-found sensors report 0 V. Under 30 V counts as no mains. Like production,
+the board sends `over_voltage` (≥ 270 V) and `under_voltage` (50–180 V) events after 10 s and
+`fault_cleared` when it is back to normal. The value shows as "Voltage" on the pole page in the
+municipal console.
+
+## Vehicle radar (HLK-LD2451, optional)
+
+The LD2451 is a 24 GHz radar for approaching vehicles (up to 100 m). The bench reads only its OT1
+pin, which is HIGH while it reports a vehicle approaching; its UART (distance, speed) is not used.
+
+| LD2451 pin | Connect to                                        |
+| ---------- | ------------------------------------------------- |
+| 1 VIN      | 5 V (needs > 300 mA: use a 5 V 2 A supply)         |
+| 2 GND      | ESP32 GND                                          |
+| 3 OT1      | GPIO 27 (esp32dev), GPIO 6 (ESP32-S3), GPIO 1 (C3) |
+| 4 TX, 5 RX | not needed                                         |
+| 6 OT2      | not connected                                      |
+
+Its pins are 3.3 V level, so no resistors. Set `#define RADAR_FITTED 1` in `src/secrets.h`.
+
+While a vehicle is reported, and for 20 s after the last one, the lamp is raised to at least
+`motionBoostPercent` (default 100 %, saved on the board; `set_config` changes it, 0 turns the
+boost off). On the bench "auto" is already 100 %, so dim the lamp first (phone page "Driver dim")
+to see the boost. Telemetry reports `motionDetected: true` when a vehicle was seen since the last
+report, and is sent at once when a vehicle arrives or the boost ends. The phone page shows the
+radar state. Range, direction, speed and sensitivity are set with Hi-Link's HLKRadarTool app over
+Bluetooth ("LD2451_xxxx").

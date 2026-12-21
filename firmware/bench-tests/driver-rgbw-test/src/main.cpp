@@ -1,5 +1,5 @@
 // Bench test: street light driver dimming (+PWM opto input) and RGBW colour channels.
-// Not production firmware. Phone: join Wi-Fi "SmartLight-RGBW"; the page opens by itself
+// Not production firmware. Phone: join Wi-Fi "SmartLight-<device id>"; the page opens by itself
 // (captive portal), or open http://192.168.4.1
 // MQTT: joins your router (src/secrets.h) and speaks protocol v1 (docs/iot/mqtt-protocol.md)
 // over plain MQTT to the dev broker. Production firmware uses TLS (../../street-light-controller).
@@ -38,6 +38,37 @@
 #ifndef MQTT_PASS
 #define MQTT_PASS ""
 #endif
+// Phone hotspot name: one per board, so several lights side by side can be told apart
+// ("SmartLight-sl-ind-000003"). secrets.h may set its own (at most 32 characters).
+#ifndef AP_SSID
+#define AP_SSID "SmartLight-" DEVICE_ID
+#endif
+// ZMPT101B mains voltage sensor: 1 in secrets.h only on a board that has one wired.
+#ifndef ZMPT_FITTED
+#define ZMPT_FITTED 0
+#endif
+// ZMCT103C lamp current sensor: 1 in secrets.h only on a board that has one wired.
+#ifndef CURRENT_FITTED
+#define CURRENT_FITTED 0
+#endif
+// HLK-LD2451 vehicle radar: 1 in secrets.h only on a board that has one wired.
+#ifndef RADAR_FITTED
+#define RADAR_FITTED 0
+#endif
+// 1 = serial shows only the voltage sensor (testing the ZMPT101B); 0 = every log line
+// (Wi-Fi, MQTT, light, radar). Set it in secrets.h to change it.
+#ifndef SERIAL_VOLT_ONLY
+#define SERIAL_VOLT_ONLY 1
+#endif
+
+// Serial lines that are not about the voltage sensor: muted while SERIAL_VOLT_ONLY is 1.
+template <typename... Args>
+void logPrintf(const char *format, Args... args) {
+  if (!SERIAL_VOLT_ONLY) Serial.printf(format, args...);
+}
+void logLine(const String &text) {
+  if (!SERIAL_VOLT_ONLY) Serial.println(text);
+}
 
 #if MQTT_TLS
 #include <WiFiClientSecure.h>
@@ -49,9 +80,39 @@
 #if CONFIG_IDF_TARGET_ESP32C3
 const int PINS[4] = {4, 7, 6, 5};  // WW, R, G, B
 const int DRV_PIN = 10;            // driver +PWM (via 150 ohm)
-#else
-const int PINS[4] = {16, 19, 18, 17};  // WW, R, G, B (ESP32 / ESP32-S3)
+#elif CONFIG_IDF_TARGET_ESP32S3
+const int PINS[4] = {15, 16, 17, 18};  // WW, R, G, B (GPIO 19/20 are the S3's USB pins)
 const int DRV_PIN = 4;                 // driver +PWM (via 150 ohm)
+#else
+const int PINS[4] = {16, 19, 18, 17};  // WW, R, G, B (ESP32)
+const int DRV_PIN = 4;                 // driver +PWM (via 150 ohm)
+#endif
+
+// ZMPT101B OUT -> this pin. Must be an ADC1 pin: ADC2 does not work while Wi-Fi is on.
+#if CONFIG_IDF_TARGET_ESP32C3
+const int ZMPT_PIN = 3;  // ADC1_CH3
+#elif CONFIG_IDF_TARGET_ESP32S3
+const int ZMPT_PIN = 5;  // ADC1_CH4
+#else
+const int ZMPT_PIN = 32;  // ADC1_CH4 (ESP32)
+#endif
+
+// ZMCT103C OUT -> this pin, through the same 10k/20k divider as the ZMPT101B. ADC1 too.
+#if CONFIG_IDF_TARGET_ESP32C3
+const int CT_PIN = 0;  // ADC1_CH0
+#elif CONFIG_IDF_TARGET_ESP32S3
+const int CT_PIN = 7;  // ADC1_CH6
+#else
+const int CT_PIN = 33;  // ADC1_CH5 (ESP32), next to the ZMPT101B's D32
+#endif
+
+// HLK-LD2451 OT1 -> this pin: 3.3 V, HIGH while the radar reports a vehicle approaching.
+#if CONFIG_IDF_TARGET_ESP32C3
+const int RADAR_PIN = 1;
+#elif CONFIG_IDF_TARGET_ESP32S3
+const int RADAR_PIN = 6;
+#else
+const int RADAR_PIN = 27;
 #endif
 
 const bool DRV_INVERTED = true;  // driver opto ON = light kam
@@ -67,6 +128,16 @@ int brightness = 100;           // %
 int driverDim = 100;            // %
 bool lightOn = true;
 bool sequential = true;  // true = baari-baari, false = saath
+// Radar boost: while a vehicle is near, the lamp goes up to at least motionBoost %.
+bool motionActive = false;
+int motionBoost = 100;  // set_config motionBoostPercent (saved); 0 = radar leaves the light alone
+
+// Driver output in %, after brightness and the radar boost.
+int outputDim() {
+  if (!lightOn) return 0;
+  const int dim = DRIVER_ONLY ? driverDim * brightness / 100 : driverDim;
+  return motionActive ? max(dim, motionBoost) : dim;
+}
 
 // ---------- Demo sequence ----------
 struct Step {
@@ -145,14 +216,15 @@ void apply() {
     ledc_update_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)i);
   }
 
-  const int effDrv = lightOn ? (DRIVER_ONLY ? driverDim * brightness / 100 : driverDim) : 0;
+  const int effDrv = outputDim();
   const int drvPct = DRV_INVERTED ? 100 - effDrv : effDrv;
   ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_4, MAXD * drvPct / 100);
   ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_4);
 
-  Serial.printf("%s | WW%d R%d G%d B%d | bright %d%% | driver %d%% (PWM duty %d%%) | %s\n",
+  logPrintf("%s | WW%d R%d G%d B%d | bright %d%% | driver %d%% (PWM duty %d%%) | %s%s\n",
                 lightOn ? "ON " : "OFF", level[0], level[1], level[2], level[3], brightness,
-                effDrv, drvPct, sequential ? "baari-baari" : "saath");
+                effDrv, drvPct, sequential ? "baari-baari" : "saath",
+                motionActive ? " | radar boost" : "");
 }
 
 void runStep(int index) {
@@ -163,7 +235,7 @@ void runStep(int index) {
   level[3] = step.b;
   brightness = step.bright;
   lightOn = step.on;
-  Serial.printf("DEMO %d/%d: %s\n", index + 1, DEMO_LEN, step.name);
+  logPrintf("DEMO %d/%d: %s\n", index + 1, DEMO_LEN, step.name);
   apply();
 }
 
@@ -215,7 +287,7 @@ void publishJson(const char *channel, JsonDocument &doc, bool retained = false) 
   size_t len = serializeJson(doc, buf, sizeof(buf));
   String topic = TOPIC_BASE + channel;
   bool ok = mqtt.publish(topic.c_str(), (const uint8_t *)buf, len, retained);
-  Serial.printf("MQTT -> %s %s %s\n", topic.c_str(), buf, ok ? "" : "(FAILED)");
+  logPrintf("MQTT -> %s %s %s\n", topic.c_str(), buf, ok ? "" : "(FAILED)");
 }
 
 void sendAck(const char *cmdId, bool accepted, const char *reason = nullptr) {
@@ -228,8 +300,539 @@ void sendAck(const char *cmdId, bool accepted, const char *reason = nullptr) {
   publishJson("cmd/ack", doc);
 }
 
+// ---------- Mains voltage (ZMPT101B) ----------
+// The module gives a small copy of the mains wave around a mid level (~1.65 V at the pin).
+// RMS of (sample - mean) is the wave size in ADC mV; times the calibration factor = mains V.
+const unsigned long VOLT_EVERY_MS = 1000;
+const unsigned long VOLT_WINDOW_US = 100000;  // 100 ms = exactly 5 cycles at 50 Hz
+const float VOLT_NOISE_V = 30;                // below this it is ADC noise: no mains
+const float OVER_VOLTAGE_V = 270;             // same limits as production firmware
+const float UNDER_VOLTAGE_V = 180;            // (docs/iot/mqtt-protocol.md, fault events)
+const unsigned long VOLT_FAULT_MS = 10000;    // condition must hold this long
+// Wiring per README: module on 5 V, OUT through 10k/20k. Its op-amp tops out near 3.5 V, i.e.
+// ~2330 mV at the pin, so a wave reaching 2200 mV (or 100 mV at the bottom) is being cut off.
+const uint32_t VOLT_CLIP_LOW_MV = 100;
+const uint32_t VOLT_CLIP_HIGH_MV = 2200;
+const double VOLT_MID_MIN_MV = 1300;
+const double VOLT_MID_MAX_MV = 1900;
+// ADC noise is 3-10 mV rms. Calibrating on a smaller wave than this would scale that noise
+// into a phantom 50+ V (and false under_voltage alerts) when the mains is off.
+const float VOLT_CAL_MIN_MV = 100;
+const float VOLT_CAL_MAX = 300 / VOLT_CAL_MIN_MV;  // largest factor a valid calibration gives
+const unsigned long VOLT_LOG_MS = 1000;            // serial line every reading while testing
+// Before calibration: a rough figure assuming the pot gives ~300 mV at 230 V. Shown on serial
+// and sent to the cloud too (on request), but only on a clean wave and never raising alerts.
+const float VOLT_GUESS_PER_MV = 230.0f / 300.0f;
+// Demo: report at once when the mains moves this much since the last report, but not more
+// often than every 5 s (the cloud keeps every report for the 24 h chart).
+const float VOLT_REPORT_STEP_V = 5;
+const unsigned long VOLT_REPORT_MIN_MS = 5000;
+float reportedV = 0;  // mains voltage in the last telemetry sent
+
+Preferences zmptPrefs;
+float voltCal = 0;    // mains V per ADC mV (rms); 0 = not calibrated yet (saved in flash)
+float voltRawMv = 0;  // wave size at the pin, mV rms
+float voltMidMv = 0;  // wave centre at the pin, mV: ~1650 when wired right
+float mainsV = 0;     // mains voltage reported to the cloud; 0 = none / unknown
+bool voltSensorOk = false;
+bool voltClipped = false;  // wave hits the ADC limits: reading too low
+bool voltLopsided = false;  // one half of the wave flattened: op-amp short of supply (VCC 3.3 V?)
+uint32_t voltLoMv = 0;      // lowest / highest sample of the last window
+uint32_t voltHiMv = 0;
+uint32_t voltSamples = 0;
+unsigned long voltAt = 0;
+unsigned long voltLogAt = 0;
+
+// ---- Lamp current (ZMCT103C), sampled in the same window as the voltage ----
+// Sent to the cloud (current, power, power factor, energy) once calibrated; no fault alerts
+// yet (lamp_failure would open work orders while the bench is being rewired).
+// A 90 W lamp draws ~0.4 A, so this wave is smaller than the voltage one.
+const float CUR_NOISE_MV = 8;                  // no load: ADC noise only, show 0 A
+const float CUR_CAL_MIN_MV = 20;               // calibrate on a wave clearly above the noise
+const float CUR_CAL_MAX = 5 / CUR_CAL_MIN_MV;  // the ZMCT103C is a 5 A part
+const float CUR_REPORT_STEP_A = 0.05;          // demo: report at once on a change this big
+const unsigned long ENERGY_SAVE_MS = 15UL * 60 * 1000;  // like production: spares the flash
+float reportedA = 0;                                    // current in the last telemetry sent
+unsigned long energySavedAt = 0;
+Preferences ctPrefs;
+float curCal = 0;    // lamp A per ADC mV (rms); 0 = not calibrated yet (saved in flash)
+float curRawMv = 0;  // wave size at the pin, mV rms
+float curMidMv = 0;  // wave centre at the pin, mV: ~1650 when wired right
+uint32_t curLoMv = 0;
+uint32_t curHiMv = 0;
+bool curSensorOk = false;
+bool curClipped = false;
+bool curLopsided = false;
+float currentA = 0;
+float powerW = 0;       // real power: average of v x i
+float powerFactor = 0;  // real / (V x I), 0..1
+double energyWh = 0;    // since commissioning, saved to flash every 15 min
+unsigned long energyAt = 0;
+
+void loadCurCal() {
+  ctPrefs.begin("ct", false);  // read-write: no NOT_FOUND log when new
+  curCal = ctPrefs.getFloat("cal", 0);
+  energyWh = ctPrefs.getDouble("wh", 0);
+  ctPrefs.end();
+  energySavedAt = millis();
+  if (curCal > CUR_CAL_MAX) curCal = 0;
+  if (curCal > 0)
+    Serial.printf("ZMCT103C: pin %d, calibration factor %.5f A/mV, energy %.3f Wh (flash se)\n",
+                  CT_PIN, curCal, energyWh);
+  else
+    Serial.printf("ZMCT103C: pin %d, calibrate nahi hai, energy %.3f Wh\n", CT_PIN, energyWh);
+}
+
+void saveEnergy() {
+  ctPrefs.begin("ct", false);
+  ctPrefs.putDouble("wh", energyWh);
+  ctPrefs.end();
+  energySavedAt = millis();
+}
+
+enum VoltFault { OVER_V = 0, UNDER_V = 1 };
+const char *const VOLT_FAULT_TYPE[2] = {"over_voltage", "under_voltage"};
+bool voltFaultActive[2] = {false, false};
+bool voltFaultPending[2] = {false, false};
+unsigned long voltFaultSince[2] = {0, 0};
+
+void loadVoltCal() {
+  zmptPrefs.begin("zmpt", false);  // read-write: no NOT_FOUND log when new
+  voltCal = zmptPrefs.getFloat("cal", 0);
+  // A short-lived firmware saved a factor that just assumed 230 V mains, marked "auto". That is
+  // not a meter calibration: drop it, so the board is back to "not calibrated".
+  if (zmptPrefs.getBool("auto", false)) {
+    zmptPrefs.remove("cal");
+    zmptPrefs.remove("auto");
+    voltCal = 0;
+    Serial.println("Auto 230 V wala factor hata diya: ab multimeter se calibrate karo");
+  }
+  zmptPrefs.end();
+  // Saved by older firmware on a too-small wave: not trustworthy, calibrate again.
+  if (voltCal > VOLT_CAL_MAX) {
+    Serial.println("Purana voltage calibration bahut chhote signal pe tha: dobara calibrate karo");
+    voltCal = 0;
+  }
+  if (voltCal > 0)
+    Serial.printf("ZMPT101B: pin %d, calibration factor %.4f V/mV (flash se)\n", ZMPT_PIN, voltCal);
+  else
+    Serial.printf("ZMPT101B: pin %d, calibrate nahi hai\n", ZMPT_PIN);
+}
+
+void measureVoltage() {
+  uint32_t samples = 0;
+  uint32_t lo = UINT32_MAX;
+  uint32_t hi = 0;
+  double sum = 0;
+  double sumSq = 0;
+  // Current pin, read right after the voltage one (~0.1 ms apart, about 2 degrees at 50 Hz).
+  uint32_t iLo = UINT32_MAX;
+  uint32_t iHi = 0;
+  double iSum = 0;
+  double iSumSq = 0;
+  double sumVI = 0;
+  const unsigned long start = micros();
+  while (micros() - start < VOLT_WINDOW_US) {
+    const uint32_t mv = ZMPT_FITTED ? analogReadMilliVolts(ZMPT_PIN) : 0;  // factory-calibrated
+    sum += mv;
+    sumSq += (double)mv * mv;
+    lo = min(lo, mv);
+    hi = max(hi, mv);
+    if (CURRENT_FITTED) {
+      const uint32_t imv = analogReadMilliVolts(CT_PIN);
+      iSum += imv;
+      iSumSq += (double)imv * imv;
+      iLo = min(iLo, imv);
+      iHi = max(iHi, imv);
+      sumVI += (double)mv * imv;
+    }
+    samples++;
+  }
+  if (CURRENT_FITTED) {
+    const double iMean = iSum / samples;
+    curMidMv = iMean;
+    curRawMv = sqrt(max(0.0, iSumSq / samples - iMean * iMean));
+    curLoMv = iLo;
+    curHiMv = iHi;
+    // Same module electronics and divider as the ZMPT101B: same checks.
+    curSensorOk = iMean >= VOLT_MID_MIN_MV && iMean <= VOLT_MID_MAX_MV;
+    curClipped = iLo < VOLT_CLIP_LOW_MV || iHi > VOLT_CLIP_HIGH_MV;
+    const double iUp = iHi - iMean;
+    const double iDown = iMean - iLo;
+    curLopsided = curRawMv >= 50 && min(iUp, iDown) < 0.7 * max(iUp, iDown);
+    currentA = curSensorOk && curCal > 0 && curRawMv >= CUR_NOISE_MV ? curRawMv * curCal : 0;
+  }
+  const double mean = sum / samples;
+  voltMidMv = mean;
+  voltRawMv = sqrt(max(0.0, sumSq / samples - mean * mean));
+  // Module on 5V/VIN (4.5-5.2 V) through the 10k/20k divider idles at 1.5-1.75 V. Higher means
+  // the divider is missing or wrong (230 V would then push the pin past 3.3 V); lower means VCC
+  // is on 3.3 V, unpowered or unplugged.
+  voltSensorOk = mean >= VOLT_MID_MIN_MV && mean <= VOLT_MID_MAX_MV;
+  voltClipped = lo < VOLT_CLIP_LOW_MV || hi > VOLT_CLIP_HIGH_MV;
+  voltLoMv = lo;
+  voltHiMv = hi;
+  voltSamples = samples;
+  // A sine reaches as far above the centre as below. On 3.3 V the LM358 cannot go above ~1.8 V,
+  // so the top half flattens while the bottom does not (only visible once mains is on).
+  const double up = hi - mean;
+  const double down = mean - lo;
+  voltLopsided = voltRawMv >= 50 && min(up, down) < 0.7 * max(up, down);
+  float volts = 0;
+  if (voltSensorOk && voltCal > 0)
+    volts = voltRawMv * voltCal;
+  else if (voltSensorOk && !voltClipped && !voltLopsided)
+    volts = voltRawMv * VOLT_GUESS_PER_MV;  // not calibrated: the serial guess
+  mainsV = volts < VOLT_NOISE_V ? 0 : volts;
+
+  // Real power = average of v x i with both centres removed, in volts x amps. Its sign only says
+  // which way the wire runs through the current transformer, so take its size.
+  if (CURRENT_FITTED && mainsV > 0 && currentA > 0) {
+    const double covMv2 = sumVI / samples - (sum / samples) * (iSum / samples);
+    const float voltsPerMv = mainsV / voltRawMv;  // calibration or, before it, the guess
+    const float apparentVA = mainsV * currentA;
+    powerW = min((float)(fabs(covMv2) * voltsPerMv * curCal), apparentVA);
+    powerFactor = powerW / apparentVA;
+  } else {
+    powerW = 0;
+    powerFactor = 0;
+  }
+}
+
+void publishVoltFault(int fault, bool raised) {
+  JsonDocument doc;
+  doc["v"] = 1;
+  doc["ts"] = nowEpoch();
+  doc["seq"] = seq++;
+  if (raised) {
+    doc["type"] = VOLT_FAULT_TYPE[fault];
+    doc["severity"] = "warning";
+  } else {
+    doc["type"] = "fault_cleared";
+    doc["severity"] = "info";
+    doc["clears"] = VOLT_FAULT_TYPE[fault];
+  }
+  JsonObject snapshot = doc["snapshot"].to<JsonObject>();
+  snapshot["voltageV"] = roundf(mainsV * 10) / 10;
+  snapshot["lampOn"] = lightOn;
+  publishJson("event", doc);
+}
+
+// Raised after VOLT_FAULT_MS; cleared at once. Sent only while MQTT is up, so a fault that
+// starts or ends while offline is reported after reconnecting instead of being lost.
+void updateVoltFault(int fault, bool condition) {
+  if (!condition) {
+    voltFaultPending[fault] = false;
+    if (voltFaultActive[fault] && mqtt.connected()) {
+      voltFaultActive[fault] = false;
+      Serial.printf("Fault khatam: %s\n", VOLT_FAULT_TYPE[fault]);
+      publishVoltFault(fault, false);
+    }
+    return;
+  }
+  if (!voltFaultPending[fault]) {
+    voltFaultPending[fault] = true;
+    voltFaultSince[fault] = millis();
+    if (!voltFaultActive[fault])
+      Serial.printf("Voltage: %s shuru (%.0f V). 10 s tak raha to alert jayega\n",
+                    VOLT_FAULT_TYPE[fault], mainsV);
+  }
+  if (!voltFaultActive[fault] && millis() - voltFaultSince[fault] >= VOLT_FAULT_MS &&
+      mqtt.connected()) {
+    voltFaultActive[fault] = true;
+    Serial.printf("Fault: %s (%.0f V)\n", VOLT_FAULT_TYPE[fault], mainsV);
+    publishVoltFault(fault, true);
+  }
+}
+
+void logVoltage();  // serial lines, defined below loopVoltage
+void logCurrent();
+
+// What a wrong idle level (wave centre, mains off) usually means.
+const char *voltWiringHint() {
+  if (voltMidMv > VOLT_MID_MAX_MV)
+    return "10k/20k divider nahi laga ya galat value (OUT seedha pin pe aa raha hai). 230V mat "
+           "lagao: pin jal sakta hai.";
+  if (voltMidMv > 900)
+    return "VCC shayad 3.3V pe hai: 5V/VIN pe lagao.";
+  return "Module ko power nahi mil rahi ya OUT/GND wire dheela hai.";
+}
+
+// Bench diagnosis: type "w" + Enter in the serial monitor to print two mains cycles of raw samples
+// (voltage and current pin, mV, read in pairs like measureVoltage), to see the real wave shape.
+const int WAVE_DUMP_PAIRS = 150;  // ~0.28 ms per pair: about 2 cycles at 50 Hz
+
+void dumpWave() {
+  static uint16_t vMv[WAVE_DUMP_PAIRS];
+  static uint16_t iMv[WAVE_DUMP_PAIRS];
+  const unsigned long start = micros();
+  for (int n = 0; n < WAVE_DUMP_PAIRS; n++) {
+    vMv[n] = ZMPT_FITTED ? analogReadMilliVolts(ZMPT_PIN) : 0;
+    iMv[n] = CURRENT_FITTED ? analogReadMilliVolts(CT_PIN) : 0;
+  }
+  const unsigned long took = micros() - start;
+  Serial.printf("WAVE %d pairs in %lu us\nWAVE_V:", WAVE_DUMP_PAIRS, took);
+  for (int n = 0; n < WAVE_DUMP_PAIRS; n++) Serial.printf(" %u", vMv[n]);
+  Serial.print("\nWAVE_I:");
+  for (int n = 0; n < WAVE_DUMP_PAIRS; n++) Serial.printf(" %u", iMv[n]);
+  Serial.println();
+}
+
+void loopVoltage() {
+  while (Serial.available()) {
+    if (Serial.read() == 'w') dumpWave();
+  }
+  if ((!ZMPT_FITTED && !CURRENT_FITTED) || millis() - voltAt < VOLT_EVERY_MS) return;
+  voltAt = millis();
+  measureVoltage();
+  if (energyAt) energyWh += powerW * (double)(voltAt - energyAt) / 3.6e6;  // W x hours
+  energyAt = voltAt;
+  if (CURRENT_FITTED && millis() - energySavedAt >= ENERGY_SAVE_MS) saveEnergy();
+  const bool moved = fabs(mainsV - reportedV) >= VOLT_REPORT_STEP_V ||
+                     fabs(currentA - reportedA) >= CUR_REPORT_STEP_A;
+  if (moved && !reportAt && millis() - telemetryAt >= VOLT_REPORT_MIN_MS) {
+    reportAt = millis();  // loopMqtt sends it on its next pass
+    if (!reportAt) reportAt = 1;
+  }
+  if (voltSensorOk && voltCal > 0) {
+    updateVoltFault(OVER_V, mainsV >= OVER_VOLTAGE_V);
+    updateVoltFault(UNDER_V, mainsV > 50 && mainsV < UNDER_VOLTAGE_V);  // <50 V: no mains
+  }
+  if (millis() - voltLogAt < VOLT_LOG_MS) return;
+  voltLogAt = millis();
+  if (ZMPT_FITTED) logVoltage();
+  if (CURRENT_FITTED) logCurrent();
+}
+
+// One line per reading, always with every value, so turning the pot or switching the mains
+// shows at once: result | change since the last line | raw wave at the pin | calibration | hint.
+void logVoltage() {
+  static float lastRawMv = 0;
+  static float lastMainsV = 0;
+  const float dRaw = voltRawMv - lastRawMv;
+  const float dMains = mainsV - lastMainsV;
+  lastRawMv = voltRawMv;
+  lastMainsV = mainsV;
+  String hint;
+  if (!voltSensorOk)
+    hint += String(" | WIRING GALAT (mid ~1650 mV hona chahiye): ") + voltWiringHint();
+  if (voltClipped) hint += " | CLIP: wave kat rahi hai, pot ghuma ke ADC ghatao (~300 mV)";
+  if (voltLopsided) hint += " | wave ek taraf chapti: VCC 5V/VIN pe hai?";
+  if (voltRawMv < 30)
+    hint += " | mains band (sirf noise)";
+  else if (voltRawMv < VOLT_CAL_MIN_MV)
+    hint += " | signal chhota: pot ghuma ke ADC ~300 mV karo";
+  if (voltSensorOk && voltCal <= 0 && voltRawMv >= VOLT_CAL_MIN_MV && !voltClipped &&
+      !voltLopsided)
+    hint += " | ab phone page pe meter ka voltage daal ke Calibrate dabao";
+  if (voltFaultActive[OVER_V]) hint += " | ALERT over_voltage";
+  if (voltFaultActive[UNDER_V]) hint += " | ALERT under_voltage";
+  String mains;
+  if (voltCal > 0)
+    mains = String(mainsV, 1) + " V (" + (dMains >= 0 ? "+" : "") + String(dMains, 1) + ")";
+  else if (voltClipped || voltLopsided)
+    mains = "? V (wave kat rahi hai: andaza nahi)";
+  else if (voltSensorOk && voltRawMv >= 30)
+    mains = "~" + String(mainsV, 0) +
+            " V ANDAZA (live par bhi yahi; calibrate nahi: pot ke hisaab se galat ho sakta hai)";
+  else
+    mains = voltSensorOk ? "0 V (mains band)" : "? V (wiring galat)";
+  Serial.printf("Volt: Mains %s | ADC %.1f mV rms (%+.1f) | pin min %u / mid %.0f / max %u mV | "
+                "p-p %u mV | %u samples | cal %.4f%s\n",
+                mains.c_str(), voltRawMv, dRaw, voltLoMv, voltMidMv, voltHiMv,
+                voltHiMv - voltLoMv, voltSamples, voltCal, hint.c_str());
+}
+
+// What a wrong idle level of the current module usually means (same as for the voltage one).
+String curWiringHint() {
+  if (curMidMv > VOLT_MID_MAX_MV)
+    return "10k/20k divider nahi laga ya galat value (OUT seedha GPIO " + String(CT_PIN) + " pe). Lamp ka "
+           "mains mat lagao: pin jal sakta hai.";
+  if (curMidMv > 900) return "VCC shayad 3.3V pe hai: 5V/VIN pe lagao.";
+  return "Module ko power nahi mil rahi ya OUT/GND wire dheela hai.";
+}
+
+// One short line: the current, two numbers to check the wiring, and ONE thing to do next.
+void logCurrent() {
+  String status;
+  if (!curSensorOk)
+    status = "WIRING GALAT (GPIO " + String(CT_PIN) + "): " + curWiringHint();
+  // No lopsided check here: an LED driver draws current in short pulses, not a sine, so its
+  // wave is not symmetric even when nothing is wrong. Only a real clip matters.
+  else if (curClipped)
+    status = "SIGNAL BAHUT BADA (wave " + String(curLoMv) + "-" + String(curHiMv) +
+             " mV, 100-2200 ke andar honi chahiye): ZMCT ka pot ulta ghumao";
+  else if (curRawMv < CUR_NOISE_MV)
+    status = "OK, lamp band / load nahi";
+  else if (curRawMv < CUR_CAL_MIN_MV)
+    status = "SIGNAL CHHOTA: lamp ON karke pot ghumao (sensor 50-150 mV)";
+  else if (curCal <= 0)
+    status = "TAIYAAR: phone page pe current (A) daal ke Calibrate dabao";
+  else
+    status = "OK";
+  const String amps = curCal > 0 ? String(currentA, 3) + " A" : String("? A");
+  // Wave shape: peak / rms is 1.41 for a sine (filament bulb), about 1.0 for a flat-topped
+  // (clipped) wave, 2-4 for an LED driver's pulses.
+  const float curPeakMv = max((float)curHiMv - curMidMv, curMidMv - (float)curLoMv);
+  const float crest = curRawMv >= CUR_NOISE_MV ? curPeakMv / curRawMv : 0;
+  Serial.printf("CURRENT %s | %.1f W | PF %.3f | energy %.2f Wh | sensor %.0f mV | pin %.0f mV "
+                "(1650 hona chahiye) | wave %u-%u mV, peak/rms %.2f | %s\n",
+                amps.c_str(), powerW, powerFactor, energyWh, curRawMv, curMidMv,
+                (unsigned)curLoMv, (unsigned)curHiMv, crest, status.c_str());
+}
+
+// Phone page line for the current sensor; empty when none is fitted.
+String curText() {
+  if (!CURRENT_FITTED) return "";
+  if (!curSensorOk)
+    return "Wiring galat: GPIO " + String(CT_PIN) + " pe " + String(curMidMv, 0) + " mV hai, ~1650 mV hona chahiye. " +
+           curWiringHint();
+  String text = curCal > 0 ? "Current: " + String(currentA, 3) + " A, power " +
+                                 String(powerW, 1) + " W, PF " + String(powerFactor, 3)
+                           : "Calibrate nahi hai. Lamp ON karo, current naapo (A), neeche daalo.";
+  text += " (sensor " + String(curRawMv, 1) + " mV)";
+  if (curClipped) text += " CLIP: pot ghuma ke signal ghatao, phir dobara calibrate karo.";
+  return text;
+}
+
+// Phone page: "a" = lamp current measured now (clamp meter, or a filament bulb: watts / volts);
+// "reset=1" forgets the calibration.
+void handleCurCal() {
+  auto refuse = [](const String &why) {
+    Serial.println("Current calibrate nahi hua: " + why);
+    server.send(400, "text/plain", why);
+  };
+  if (server.hasArg("reset")) {
+    ctPrefs.begin("ct", false);
+    ctPrefs.remove("cal");
+    ctPrefs.end();
+    curCal = 0;
+    Serial.println("Current calibration hata diya");
+    return server.send(200, "text/plain", "Calibration hata diya");
+  }
+  const float actual = server.arg("a").toFloat();
+  if (actual < 0.05f || actual > 5) return refuse("Current 0.05-5 A ke beech daalo");
+  measureVoltage();  // fresh reading of both pins
+  if (!curSensorOk) return refuse(String("Wiring galat: ") + curWiringHint());
+  if (curRawMv < CUR_CAL_MIN_MV)
+    return refuse("Signal bahut chhota hai (" + String(curRawMv, 1) +
+                  " mV, kam se kam 20 chahiye). Lamp ON hai? Pot ghuma ke signal badhao.");
+  if (curClipped) return refuse("Wave kat rahi hai (CLIP). Pot ghuma ke signal ghatao.");
+  curCal = actual / curRawMv;
+  ctPrefs.begin("ct", false);
+  ctPrefs.putFloat("cal", curCal);
+  ctPrefs.end();
+  Serial.printf("Current calibrate: load %.3f A / ADC %.1f mV rms = factor %.5f (flash mein "
+                "save)\n",
+                actual, curRawMv, curCal);
+  measureVoltage();
+  Serial.printf("Calibrate ke baad: %.3f A, %.1f W, PF %.3f\n", currentA, powerW, powerFactor);
+  server.send(200, "text/plain",
+              "Calibrate ho gaya. Ab: " + String(currentA, 2) + " A, " + String(powerW, 1) + " W");
+}
+
+// One line for the phone page; empty when no sensor is fitted.
+String voltText() {
+  if (!ZMPT_FITTED) return "";
+  if (!voltSensorOk)
+    return "Wiring galat: pin pe " + String(voltMidMv, 0) + " mV hai, ~1650 mV hona chahiye. " +
+           voltWiringHint();
+  String text = voltCal > 0 ? "Mains: " + String(mainsV, 1) + " V"
+                            : "Calibrate nahi hai. Meter se mains voltage naapo, neeche daalo.";
+  text += " (sensor " + String(voltRawMv, 1) + " mV)";
+  if (voltClipped) text += " CLIP: pot ghuma ke signal (mV) ghatao, phir dobara calibrate karo.";
+  if (voltLopsided) text += " Wave ek taraf chapti: VCC 5V/VIN pe lagao.";
+  if (voltFaultActive[OVER_V]) text += " Over-voltage!";
+  if (voltFaultActive[UNDER_V]) text += " Under-voltage!";
+  return text;
+}
+
+// Phone page: "v" = mains voltage read on a multimeter now; "reset=1" forgets the calibration.
+void handleVoltCal() {
+  if (server.hasArg("reset")) {
+    zmptPrefs.begin("zmpt", false);
+    zmptPrefs.clear();
+    zmptPrefs.end();
+    voltCal = 0;
+    Serial.println("Calibrate: calibration hata diya");
+    return server.send(200, "text/plain", "Calibration hata diya");
+  }
+  // Every refusal is printed on serial too, so a test with only the serial monitor shows it.
+  auto refuse = [](const String &why) {
+    Serial.println("Calibrate nahi hua: " + why);
+    server.send(400, "text/plain", why);
+  };
+  const float actual = server.arg("v").toFloat();
+  if (actual < 100 || actual > 300) return refuse("Meter ka voltage 100-300 V ke beech daalo");
+  measureVoltage();  // fresh reading, not one up to 1 s old
+  if (!voltSensorOk) return refuse(String("Wiring galat: ") + voltWiringHint());
+  if (voltRawMv < VOLT_CAL_MIN_MV)
+    return refuse("Signal bahut chhota hai (" + String(voltRawMv, 1) +
+                  " mV, kam se kam 100 chahiye). Mains on hai? Pot ghuma ke signal badhao "
+                  "(~300 mV).");
+  if (voltClipped)
+    return refuse("Wave kat rahi hai (CLIP). Pot ghuma ke signal ghatao (~300 mV), phir "
+                  "calibrate karo.");
+  if (voltLopsided)
+    return refuse("Wave ek taraf chapti hai: module ka VCC 5V/VIN pe lagao, phir calibrate karo.");
+  voltCal = actual / voltRawMv;
+  zmptPrefs.begin("zmpt", false);
+  zmptPrefs.putFloat("cal", voltCal);
+  zmptPrefs.end();
+  Serial.printf("Calibrate: meter %.1f V / ADC %.1f mV rms = factor %.4f (flash mein save)\n",
+                actual, voltRawMv, voltCal);
+  measureVoltage();
+  Serial.printf("Calibrate ke baad: Mains %.1f V\n", mainsV);
+  server.send(200, "text/plain", "Calibrate ho gaya. Ab: " + String(mainsV, 1) + " V");
+}
+
+// ---------- HLK-LD2451 vehicle radar (OT1 pin) ----------
+const unsigned long RADAR_WARMUP_MS = 5000;  // OT1 pulses 3 times at power-up: ignore that
+const unsigned long MOTION_HOLD_MS = 20000;  // light stays boosted this long after the last vehicle
+bool motionSeen = false;                     // any vehicle since the last telemetry
+unsigned long motionLastMs = 0;
+Preferences radarPrefs;
+
+void loadMotionBoost() {
+  radarPrefs.begin("radar", false);  // read-write: no NOT_FOUND log when new
+  motionBoost = constrain((int)radarPrefs.getUChar("boost", 100), 0, 100);
+  radarPrefs.end();
+}
+
+void saveMotionBoost(int percent) {
+  motionBoost = constrain(percent, 0, 100);
+  radarPrefs.begin("radar", false);
+  radarPrefs.putUChar("boost", motionBoost);
+  radarPrefs.end();
+}
+
+void loopRadar() {
+  if (!RADAR_FITTED || millis() < RADAR_WARMUP_MS) return;
+  const bool high = digitalRead(RADAR_PIN) == HIGH;
+  if (high) motionLastMs = millis();
+  const bool active = high || (motionActive && millis() - motionLastMs < MOTION_HOLD_MS);
+  if (active == motionActive) return;
+  motionActive = active;
+  if (active) motionSeen = true;
+  logLine(active ? "Radar: gaadi aa rahi hai -> light boost"
+                        : "Radar: 20 s se koi gaadi nahi -> light wapas");
+  apply();
+  reportAt = millis() + 1000;  // cloud ko turant batao
+  if (!reportAt) reportAt = 1;
+}
+
+// One line for the phone page; empty when no radar is fitted.
+String radarText() {
+  if (!RADAR_FITTED) return "";
+  if (millis() < RADAR_WARMUP_MS) return "Radar shuru ho raha hai...";
+  String text = motionActive ? "Gaadi aa rahi hai: light " + String(outputDim()) + "%"
+                             : "Koi gaadi nahi";
+  text += motionBoost ? " (boost " + String(motionBoost) + "%)" : " (boost band: 0%)";
+  return text;
+}
+
 void sendTelemetry() {
-  const int effDim = lightOn ? driverDim * brightness / 100 : 0;
+  const int effDim = outputDim();
   JsonDocument doc;
   doc["v"] = 1;
   doc["ts"] = nowEpoch();
@@ -238,18 +841,22 @@ void sendTelemetry() {
   lamp["on"] = lightOn;
   lamp["dimPercent"] = effDim;
   lamp["mode"] = manualActive ? "manual" : "failsafe";  // bench: no schedule
-  JsonObject el = doc["electrical"].to<JsonObject>();     // bench: no sensors fitted
-  el["voltageV"] = 0;
-  el["currentA"] = 0;
-  el["powerW"] = 0;
-  el["energyWh"] = 0;
-  doc["environment"]["motionDetected"] = false;
+  JsonObject el = doc["electrical"].to<JsonObject>();
+  el["voltageV"] = roundf(mainsV * 10) / 10;  // ZMPT101B; 0 when not fitted/calibrated
+  reportedV = mainsV;
+  el["currentA"] = roundf(currentA * 100) / 100;  // ZMCT103C; 0 when not fitted/calibrated
+  el["powerW"] = roundf(powerW * 10) / 10;
+  el["energyWh"] = round(energyWh * 100) / 100;
+  if (currentA > 0 && powerFactor > 0) el["powerFactor"] = roundf(powerFactor * 1000) / 1000;
+  reportedA = currentA;
+  doc["environment"]["motionDetected"] = motionSeen || motionActive;
   JsonObject dev = doc["device"].to<JsonObject>();
   dev["firmwareVersion"] = FW_VERSION;
   dev["uptimeSec"] = millis() / 1000;
   dev["network"] = "wifi";
   dev["rssiDbm"] = constrain(WiFi.RSSI(), -140, 0);
   publishJson("telemetry", doc);
+  motionSeen = false;
 }
 
 // No schedule on the bench, so "auto" = fail-safe: lamp ON at 100 %.
@@ -270,7 +877,7 @@ bool seenCmd(const String &id) {
 }
 
 void onMqttMessage(char *topic, byte *payload, unsigned int length) {
-  Serial.printf("MQTT <- %s %.*s\n", topic, (int)length, (const char *)payload);
+  logPrintf("MQTT <- %s %.*s\n", topic, (int)length, (const char *)payload);
   JsonDocument doc;
   if (deserializeJson(doc, payload, length)) return;  // not JSON: no cmdId to ack
   const char *cmdId = doc["cmdId"] | "";
@@ -307,6 +914,10 @@ void onMqttMessage(char *topic, byte *payload, unsigned int length) {
   } else if (action == "set_config") {
     int interval = doc["telemetryIntervalSec"] | 0;
     if (interval) telemetryMs = constrain(interval, 30, 3600) * 1000UL;
+    if (doc["motionBoostPercent"].is<int>()) {
+      saveMotionBoost(doc["motionBoostPercent"]);
+      apply();
+    }
     sendAck(cmdId, true);
   } else if (action == "reboot") {
     sendAck(cmdId, true);
@@ -320,20 +931,20 @@ void onMqttMessage(char *topic, byte *payload, unsigned int length) {
 void mqttConnect() {
   String willTopic = TOPIC_BASE + "status";
   const char *will = "{\"v\":1,\"ts\":0,\"online\":false}";
-  Serial.printf("MQTT connecting to %s:%d%s as %s ...\n", MQTT_HOST, MQTT_PORT,
+  logPrintf("MQTT connecting to %s:%d%s as %s ...\n", MQTT_HOST, MQTT_PORT,
                 MQTT_TLS ? " (TLS)" : "", DEVICE_ID);
   const char *user = MQTT_USER[0] ? MQTT_USER : nullptr;
   const char *pass = MQTT_PASS[0] ? MQTT_PASS : nullptr;
   if (!mqtt.connect(DEVICE_ID, user, pass, willTopic.c_str(), 1, true, will)) {
     // -2 = no TCP/TLS connection (host, port, firewall, certificate); 4/5 = bad credentials
-    Serial.printf("MQTT connect failed (state %d), retry in 5 s\n", mqtt.state());
+    logPrintf("MQTT connect failed (state %d), retry in 5 s\n", mqtt.state());
 #if MQTT_TLS
     char tlsError[100];
-    if (netClient.lastError(tlsError, sizeof(tlsError))) Serial.printf("  TLS: %s\n", tlsError);
+    if (netClient.lastError(tlsError, sizeof(tlsError))) logPrintf("  TLS: %s\n", tlsError);
 #endif
     return;
   }
-  Serial.println("MQTT connected");
+  logLine("MQTT connected");
   mqtt.subscribe((TOPIC_BASE + "cmd").c_str(), 1);
 
   JsonDocument status;
@@ -381,7 +992,7 @@ unsigned long wifiPauseUntil = 0;
 bool wifiWasOnline = false;  // last router state seen by loopMqtt (for the log lines)
 
 void loadWifi() {
-  wifiPrefs.begin("wifi", true);
+  wifiPrefs.begin("wifi", false);  // read-write: no NOT_FOUND log when new
   wifiSsid = wifiPrefs.getString("ssid", "");
   wifiPass = wifiPrefs.getString("pass", "");
   wifiPrefs.end();
@@ -396,14 +1007,14 @@ void connectWifi() {
   WiFi.disconnect(false, false);  // router only; the phone hotspot stays up
   wifiWasOnline = false;          // deliberate switch: not a "Wi-Fi lost" error
   if (wifiSsid.isEmpty()) {
-    Serial.println("Router Wi-Fi set nahi hai: phone se http://192.168.4.1 kholo -> Wi-Fi setup");
+    logLine("Router Wi-Fi set nahi hai: phone se http://192.168.4.1 kholo -> Wi-Fi setup");
     return;
   }
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   wifiTryStart = millis();
   wifiPaused = false;
   wifiHoldStart = 0;
-  Serial.printf("Router Wi-Fi '%s' se jud raha hai...\n", wifiSsid.c_str());
+  logPrintf("Router Wi-Fi '%s' se jud raha hai...\n", wifiSsid.c_str());
 }
 
 // Called every loop while the router is not connected.
@@ -416,7 +1027,7 @@ void watchWifi() {
     WiFi.disconnect(false, false);  // stop searching; hotspot stays on a steady channel
     wifiPaused = true;
     wifiPauseUntil = now + WIFI_PAUSE_MS;
-    Serial.printf("Wi-Fi '%s' 15 s mein nahi mila. Hotspot 'SmartLight-RGBW' free hai "
+    logPrintf("Wi-Fi '%s' 15 s mein nahi mila. Hotspot '" AP_SSID "' free hai "
                   "(Wi-Fi badalna ho to badlo); 60 s baad dobara try.\n",
                   wifiSsid.c_str());
     return;
@@ -428,7 +1039,7 @@ void watchWifi() {
       wifiPauseUntil = now + 10000;
       return;
     }
-    Serial.println("Phone 3 min se hotspot pe hai: phir bhi Wi-Fi dobara try kar raha hai");
+    logLine("Phone 3 min se hotspot pe hai: phir bhi Wi-Fi dobara try kar raha hai");
   }
   connectWifi();
 }
@@ -502,7 +1113,7 @@ void setupMqtt() {
 
 void loopMqtt() {
   if (manualActive && (long)(millis() - manualEndMs) >= 0) {
-    Serial.println("Manual override khatam -> auto (fail-safe ON)");
+    logLine("Manual override khatam -> auto (fail-safe ON)");
     returnToAuto();
     if (mqtt.connected()) sendTelemetry();
   }
@@ -513,10 +1124,10 @@ void loopMqtt() {
     wifiWasOnline = online;
     if (online) {
       wifiOnlineAt = millis();
-      Serial.printf("Router Wi-Fi '%s' juda. ESP32 IP: %s\n", WiFi.SSID().c_str(),
+      logPrintf("Router Wi-Fi '%s' juda. ESP32 IP: %s\n", WiFi.SSID().c_str(),
                     WiFi.localIP().toString().c_str());
     } else {
-      Serial.println("Router Wi-Fi nahi juda (SSID/password/2.4 GHz check karo)");
+      logLine("Router Wi-Fi nahi juda (SSID/password/2.4 GHz check karo)");
       wifiTryStart = millis();  // lost after being connected: a fresh 15 s window
       wifiPaused = false;
     }
@@ -531,7 +1142,7 @@ void loopMqtt() {
     // Certificates have validity dates: TLS needs the real time (SNTP) first.
     if (!nowEpoch()) {
       static bool told = false;
-      if (!told) Serial.println("TLS ke liye internet time (SNTP) ka intezaar...");
+      if (!told) logLine("TLS ke liye internet time (SNTP) ka intezaar...");
       told = true;
       return;
     }
@@ -591,6 +1202,9 @@ void handleStatus() {
   doc["msg"] = msg;
   doc["device"] = DEVICE_ID;
   doc["manual"] = manualActive;
+  doc["volt"] = voltText();
+  doc["cur"] = curText();
+  doc["radar"] = radarText();
   String body;
   serializeJson(doc, body);
   server.send(200, "application/json", body);
@@ -623,6 +1237,24 @@ input,select{font-size:17px;padding:8px;max-width:95%}
 <h2>SmartLight Test</h2>
 <p id=st class=box>...</p>
 <p><small>Board ki neeli LED: tez blink = Wi-Fi nahi | dheere blink = Wi-Fi hai, cloud nahi | jalti rahe = sab juda</small></p>
+<div id=vs hidden>
+<h3>Mains voltage (ZMPT101B)</h3>
+<p id=vt class=box>...</p>
+<label>Multimeter pe abhi kitna voltage hai (V) <input id=vv type=number min=100 max=300 step=0.1 inputmode=decimal></label>
+<button onclick="cal(0)">Calibrate</button><button onclick="cal(1)">Calibration hatao</button>
+<p id=vm></p>
+</div>
+<div id=cs hidden>
+<h3>Lamp current (ZMCT103C)</h3>
+<p id=ct class=box>...</p>
+<label>Lamp ON karke abhi kitna current hai (A) <input id=ca type=number min=0.05 max=5 step=0.001 inputmode=decimal></label>
+<button onclick="ccal(0)">Calibrate</button><button onclick="ccal(1)">Calibration hatao</button>
+<p id=cm></p>
+</div>
+<div id=rs hidden>
+<h3>Radar (HLK-LD2451)</h3>
+<p id=rt class=box>...</p>
+</div>
 <h3>Wi-Fi setup (router)</h3>
 <button onclick="scan()">&#128246; Wi-Fi dhoondho</button>
 <label>Wi-Fi <select id=ws onchange="document.getElementById('wn').value=this.value"></select></label>
@@ -655,6 +1287,9 @@ const ICON={ok:'✅ ',wait:'⏳ ',error:'❌ '};
 let scanned=false;
 function st(){fetch('/status').then(r=>r.json()).then(j=>{const e=document.getElementById('st');
  e.className='box '+j.state;e.textContent=ICON[j.state]+j.msg+(j.manual?' (manual override)':'');
+ document.getElementById('vs').hidden=!j.volt;if(j.volt)document.getElementById('vt').textContent=j.volt;
+ document.getElementById('cs').hidden=!j.cur;if(j.cur)document.getElementById('ct').textContent=j.cur;
+ document.getElementById('rs').hidden=!j.radar;if(j.radar)document.getElementById('rt').textContent=j.radar;
  if(j.state!=='ok'&&!scanned){scanned=true;scan();}}).catch(()=>{})}
 st();setInterval(st,2000);
 const wm=t=>document.getElementById('wm').textContent=t;
@@ -667,6 +1302,19 @@ function scan(){wm('Dhoondh raha hai...');fetch('/scan').then(r=>r.json()).then(
 function saveWifi(){const b=new URLSearchParams({ssid:document.getElementById('wn').value,pass:document.getElementById('wp').value});
  fetch('/wifi',{method:'POST',body:b}).then(r=>r.text()).then(wm).catch(()=>wm('Save ho gaya, board jud raha hai (page ek baar reload karo)'))}
 function forget(){if(confirm('Saved Wi-Fi hata dein?'))fetch('/wifi/forget',{method:'POST'}).then(r=>r.text()).then(wm)}
+function cal(reset){if(reset&&!confirm('Calibration hata dein?'))return;
+ const b=new URLSearchParams(reset?{reset:'1'}:{v:document.getElementById('vv').value});
+ send('/volt/cal',b,'vm')}
+function ccal(reset){if(reset&&!confirm('Current calibration hata dein?'))return;
+ const b=new URLSearchParams(reset?{reset:'1'}:{a:document.getElementById('ca').value});
+ send('/cur/cal',b,'cm')}
+// Calibrate: show at once that it was sent, then the board's answer (or why there is none).
+function send(url,body,id){const e=document.getElementById(id);e.className='box wait';
+ e.textContent='⏳ Bhej raha hai...';const c=new AbortController();const t=setTimeout(()=>c.abort(),20000);
+ fetch(url,{method:'POST',body,signal:c.signal}).then(r=>r.text().then(x=>{e.className='box '+(r.ok?'ok':'error');
+ e.textContent=(r.ok?'✅ ':'❌ ')+x}))
+ .catch(()=>{e.className='box error';e.textContent='❌ Board se jawab nahi aaya. Phone abhi bhi is light ke SmartLight-... Wi-Fi pe hai? Dobara dabao.'})
+ .finally(()=>clearTimeout(t))}
 function col(){const h=document.getElementById('c').value;
  q('r='+parseInt(h.substr(1,2),16)+'&g='+parseInt(h.substr(3,2),16)+'&b='+parseInt(h.substr(5,2),16))}
 </script>
@@ -713,16 +1361,30 @@ void setup() {
   setupLedc();
   apply();  // start: 100% (fail-ON)
   if (STATUS_LED >= 0) pinMode(STATUS_LED, OUTPUT);
-  WiFi.softAP("SmartLight-RGBW", "test12345");
+  if (ZMPT_FITTED) {
+    analogSetPinAttenuation(ZMPT_PIN, ADC_11db);  // 0..~3.1 V input range
+    loadVoltCal();
+  }
+  if (CURRENT_FITTED) {
+    analogSetPinAttenuation(CT_PIN, ADC_11db);
+    loadCurCal();
+  }
+  if (RADAR_FITTED) {
+    pinMode(RADAR_PIN, INPUT_PULLDOWN);  // wire loose = "no vehicle", not a stuck boost
+    loadMotionBoost();
+  }
+  WiFi.softAP(AP_SSID, "test12345");
   // Captive portal: every name the phone looks up points here, so it opens the page itself.
   dns.start(53, "*", WiFi.softAPIP());
-  Serial.println("Phone se Wi-Fi 'SmartLight-RGBW' jodo, kholo: http://192.168.4.1");
+  logLine("Phone se Wi-Fi '" AP_SSID "' jodo, kholo: http://192.168.4.1");
   server.on("/", [] { server.send_P(200, "text/html", PAGE); });
   server.on("/set", handleSet);
   server.on("/status", handleStatus);
   server.on("/scan", HTTP_GET, handleScan);
   server.on("/wifi", HTTP_POST, handleWifiSave);
   server.on("/wifi/forget", HTTP_POST, handleWifiForget);
+  server.on("/volt/cal", HTTP_POST, handleVoltCal);
+  server.on("/cur/cal", HTTP_POST, handleCurCal);
   // Phones probe e.g. /generate_204 or /hotspot-detect.html: send them to the page.
   server.onNotFound([] {
     server.sendHeader("Location", "http://192.168.4.1/", true);
@@ -737,6 +1399,8 @@ void loop() {
   dns.processNextRequest();
   server.handleClient();
   updateStatusLed();
+  loopVoltage();  // ~100 ms of sampling once per second
+  loopRadar();
   loopMqtt();
   if (demo && millis() - demoAt >= (unsigned long)DEMO[demoStep].ms) {
     demoStep = (demoStep + 1) % DEMO_LEN;
