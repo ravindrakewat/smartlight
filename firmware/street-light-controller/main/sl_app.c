@@ -334,7 +334,7 @@ static void publish_fault_event(fault_t fault, bool raised)
     }
     cJSON *snapshot = cJSON_AddObjectToObject(root, "snapshot");
     cJSON_AddNumberToObject(snapshot, "voltageV", round2(s_readings.voltage_v));
-    cJSON_AddNumberToObject(snapshot, "currentA", round2(s_readings.current_a));
+    cJSON_AddNumberToObject(snapshot, "currentA", round3(s_readings.current_a));
     cJSON_AddBoolToObject(snapshot, "lampOn", sl_output_relay_is_on());
     publish_json(SL_CH_EVENT, root, 1, false);
 }
@@ -397,7 +397,7 @@ static void publish_telemetry(void)
     cJSON *electrical = cJSON_AddObjectToObject(root, "electrical");
     bool valid = s_readings.electrical_valid;
     cJSON_AddNumberToObject(electrical, "voltageV", valid ? round2(s_readings.voltage_v) : 0);
-    cJSON_AddNumberToObject(electrical, "currentA", valid ? round2(s_readings.current_a) : 0);
+    cJSON_AddNumberToObject(electrical, "currentA", valid ? round3(s_readings.current_a) : 0);
     cJSON_AddNumberToObject(electrical, "powerW", valid ? round2(s_readings.power_w) : 0);
     cJSON_AddNumberToObject(electrical, "energyWh", round2(s_energy_wh));
     if (valid && s_readings.current_a > 0) {

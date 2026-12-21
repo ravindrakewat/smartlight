@@ -195,6 +195,11 @@ export default function PoleDetailPage() {
   const { device, readings, events, schedule } = live.data;
   const number = (value: number | null, digits = 1) =>
     value === null ? '—' : format.number(value, { maximumFractionDigits: digits });
+  // Small readings (current, power factor) always show 3 decimals: 0.220, not 0.22.
+  const threeDecimals = (value: number | null) =>
+    value === null
+      ? '—'
+      : format.number(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   // Server time can be a few seconds ahead of this tab's clock: never say "in 5 seconds".
   const relative = (iso: string | null | number) =>
     iso
@@ -386,19 +391,12 @@ export default function PoleDetailPage() {
                   <ReadingTile
                     label={t('readings.current')}
                     icon={<Gauge />}
-                    value={`${number(device.currentA, 2)} A`}
+                    value={`${threeDecimals(device.currentA)} A`}
                   />
                   <ReadingTile
                     label={t('readings.powerFactor')}
                     icon={<Waves />}
-                    value={
-                      device.powerFactor === null
-                        ? '—'
-                        : format.number(device.powerFactor, {
-                            minimumFractionDigits: 3,
-                            maximumFractionDigits: 3,
-                          })
-                    }
+                    value={threeDecimals(device.powerFactor)}
                   />
                   <ReadingTile
                     label={t('readings.vehicle')}
