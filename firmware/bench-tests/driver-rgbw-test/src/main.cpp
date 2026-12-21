@@ -728,7 +728,7 @@ void handleCurCal() {
   measureVoltage();
   Serial.printf("Calibrate ke baad: %.3f A, %.1f W, PF %.3f\n", currentA, powerW, powerFactor);
   server.send(200, "text/plain",
-              "Calibrate ho gaya. Ab: " + String(currentA, 2) + " A, " + String(powerW, 1) + " W");
+              "Calibrate ho gaya. Ab: " + String(currentA, 3) + " A, " + String(powerW, 1) + " W");
 }
 
 // One line for the phone page; empty when no sensor is fitted.
@@ -844,7 +844,7 @@ void sendTelemetry() {
   JsonObject el = doc["electrical"].to<JsonObject>();
   el["voltageV"] = roundf(mainsV * 10) / 10;  // ZMPT101B; 0 when not fitted/calibrated
   reportedV = mainsV;
-  el["currentA"] = roundf(currentA * 100) / 100;  // ZMCT103C; 0 when not fitted/calibrated
+  el["currentA"] = roundf(currentA * 1000) / 1000;  // ZMCT103C; 0 when not fitted/calibrated
   el["powerW"] = roundf(powerW * 10) / 10;
   el["energyWh"] = round(energyWh * 100) / 100;
   if (currentA > 0 && powerFactor > 0) el["powerFactor"] = roundf(powerFactor * 1000) / 1000;
