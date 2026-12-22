@@ -65,12 +65,12 @@ every 30 s. `voltageV` comes from the ZMPT101B if fitted (below); current, power
 **Danger: the input side carries 230 V mains.** Wire it with the mains switched off, use a
 fused lead (0.5 A), keep the module in an insulated box, and never touch it while plugged in.
 
-| ZMPT101B pin    | Connect to                                                         |
-| --------------- | ------------------------------------------------------------------ |
-| Input L / N     | Mains live / neutral (through the fuse)                             |
-| VCC             | ESP32 **5V/VIN** (its op-amp cannot swing a full wave on 3.3 V)     |
-| GND             | ESP32 GND                                                           |
-| OUT             | 10 kΩ → ADC pin; 20 kΩ from ADC pin to GND (scales 0–5 V to 0–3.3 V) |
+| ZMPT101B pin | Connect to                                                           |
+| ------------ | -------------------------------------------------------------------- |
+| Input L / N  | Mains live / neutral (through the fuse)                              |
+| VCC          | ESP32 **5V/VIN** (its op-amp cannot swing a full wave on 3.3 V)      |
+| GND          | ESP32 GND                                                            |
+| OUT          | 10 kΩ → ADC pin; 20 kΩ from ADC pin to GND (scales 0–5 V to 0–3.3 V) |
 
 ADC pin: GPIO 32 (esp32dev), GPIO 5 (ESP32-S3), GPIO 3 (ESP32-C3). Never connect OUT straight
 to the ESP32 when the module runs on 5 V: it can exceed 3.3 V and damage the pin.
@@ -91,13 +91,31 @@ the board sends `over_voltage` (≥ 270 V) and `under_voltage` (50–180 V) even
 `fault_cleared` when it is back to normal. The value shows as "Voltage" on the pole page in the
 municipal console.
 
+## DC lamp through a MOSFET (optional)
+
+An N-channel MOSFET (e.g. U50N06A, pins G-D-S from the left with the print facing you) switches a
+12/24 V DC lamp. It follows the street light driver: same ON/OFF, dimming (1 kHz PWM) and radar
+boost from the phone page and the dashboard. Set `#define MOSFET_FITTED 1` in `src/secrets.h`.
+
+| From                                   | To                            |
+| -------------------------------------- | ----------------------------- |
+| GPIO 10 (ESP32-S3), GPIO 25 (esp32dev) | 220 ohm, then MOSFET G        |
+| 10k                                    | between MOSFET G and GND      |
+| MOSFET S                               | DC supply minus and ESP32 GND |
+| MOSFET D                               | lamp minus                    |
+| DC supply plus                         | lamp plus                     |
+
+DC only, never 230 V AC. A 3.3 V gate does not turn a 50N06 fully on: keep the load to about
+1 A, or use a logic-level MOSFET (IRLZ44N, AO3400). A relay, motor or fan needs a 1N4007 across
+the load (stripe to plus). Not on the ESP32-C3 bench board.
+
 ## Vehicle radar (HLK-LD2451, optional)
 
 The LD2451 is a 24 GHz radar for approaching vehicles (up to 100 m). The bench reads only its OT1
 pin, which is HIGH while it reports a vehicle approaching; its UART (distance, speed) is not used.
 
-| LD2451 pin | Connect to                                        |
-| ---------- | ------------------------------------------------- |
+| LD2451 pin | Connect to                                         |
+| ---------- | -------------------------------------------------- |
 | 1 VIN      | 5 V (needs > 300 mA: use a 5 V 2 A supply)         |
 | 2 GND      | ESP32 GND                                          |
 | 3 OT1      | GPIO 27 (esp32dev), GPIO 6 (ESP32-S3), GPIO 1 (C3) |

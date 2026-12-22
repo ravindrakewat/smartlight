@@ -37,5 +37,8 @@
 // HLK-LD2451 vehicle radar, OT1 wired to the radar pin (see README "Vehicle radar"): 1 = yes.
 #define RADAR_FITTED 0
 
+// N-channel MOSFET switching a DC lamp (see README "DC lamp through a MOSFET"): 1 = wired.
+#define MOSFET_FITTED 0
+
 // Serial monitor: 1 = only the voltage sensor's lines (default), 0 = every log line.
 // #define SERIAL_VOLT_ONLY 0

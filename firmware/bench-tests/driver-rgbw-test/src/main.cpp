@@ -55,6 +55,10 @@
 #ifndef RADAR_FITTED
 #define RADAR_FITTED 0
 #endif
+// N-channel MOSFET (e.g. 50N06) switching a DC lamp: 1 in secrets.h only on a board that has one.
+#ifndef MOSFET_FITTED
+#define MOSFET_FITTED 0
+#endif
 // 1 = serial shows only the voltage sensor (testing the ZMPT101B); 0 = every log line
 // (Wi-Fi, MQTT, light, radar). Set it in secrets.h to change it.
 #ifndef SERIAL_VOLT_ONLY
@@ -113,6 +117,19 @@ const int RADAR_PIN = 1;
 const int RADAR_PIN = 6;
 #else
 const int RADAR_PIN = 27;
+#endif
+
+// MOSFET gate (through 220 ohm, 10k gate to GND): HIGH = DC lamp ON. Same ON/OFF, dimming and
+// radar boost as the driver, but not inverted (no opto in between).
+#if CONFIG_IDF_TARGET_ESP32S3
+const int MOSFET_PIN = 10;
+#elif CONFIG_IDF_TARGET_ESP32C3
+const int MOSFET_PIN = -1;  // no free pin left on the C3 bench wiring
+#else
+const int MOSFET_PIN = 25;  // ESP32
+#endif
+#if MOSFET_FITTED && CONFIG_IDF_TARGET_ESP32C3
+#error "MOSFET_FITTED is not supported on the ESP32-C3 bench board"
 #endif
 
 const bool DRV_INVERTED = true;  // driver opto ON = light kam
@@ -192,6 +209,14 @@ void setupLedc() {
     channel.timer_sel = (i < 4) ? LEDC_TIMER_0 : LEDC_TIMER_1;
     ledc_channel_config(&channel);
   }
+  if (MOSFET_FITTED) {
+    ledc_channel_config_t channel = {};
+    channel.speed_mode = LEDC_LOW_SPEED_MODE;
+    channel.channel = LEDC_CHANNEL_5;
+    channel.gpio_num = MOSFET_PIN;
+    channel.timer_sel = LEDC_TIMER_1;  // 1 kHz, like the driver
+    ledc_channel_config(&channel);
+  }
 }
 
 void apply() {
@@ -220,6 +245,10 @@ void apply() {
   const int drvPct = DRV_INVERTED ? 100 - effDrv : effDrv;
   ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_4, MAXD * drvPct / 100);
   ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_4);
+  if (MOSFET_FITTED) {
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_5, MAXD * effDrv / 100);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_5);
+  }
 
   logPrintf("%s | WW%d R%d G%d B%d | bright %d%% | driver %d%% (PWM duty %d%%) | %s%s\n",
                 lightOn ? "ON " : "OFF", level[0], level[1], level[2], level[3], brightness,
@@ -1369,6 +1398,8 @@ void setup() {
     analogSetPinAttenuation(CT_PIN, ADC_11db);
     loadCurCal();
   }
+  if (MOSFET_FITTED)
+    Serial.printf("MOSFET: GPIO %d, DC lamp lamp ke saath ON/OFF aur dim hoga\n", MOSFET_PIN);
   if (RADAR_FITTED) {
     pinMode(RADAR_PIN, INPUT_PULLDOWN);  // wire loose = "no vehicle", not a stuck boost
     loadMotionBoost();
