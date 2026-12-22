@@ -65,6 +65,11 @@
 #define SERIAL_VOLT_ONLY 1
 #endif
 
+// 1 = serial shows only "LIGHT ON / OFF" when the light changes (voltage/current lines muted).
+#ifndef SERIAL_LIGHT_ONLY
+#define SERIAL_LIGHT_ONLY 0
+#endif
+
 // Serial lines that are not about the voltage sensor: muted while SERIAL_VOLT_ONLY is 1.
 template <typename... Args>
 void logPrintf(const char *format, Args... args) {
@@ -248,6 +253,16 @@ void apply() {
   if (MOSFET_FITTED) {
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_5, MAXD * effDrv / 100);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_5);
+  }
+
+  // Serial: one clear line whenever the light goes ON / OFF or its level changes.
+  static int shownDim = -1;
+  if (effDrv != shownDim) {
+    shownDim = effDrv;
+    if (effDrv > 0)
+      Serial.printf("LIGHT ON  (%d%%)\n", effDrv);
+    else
+      Serial.println("LIGHT OFF");
   }
 
   logPrintf("%s | WW%d R%d G%d B%d | bright %d%% | driver %d%% (PWM duty %d%%) | %s%s\n",
@@ -629,8 +644,8 @@ void loopVoltage() {
   }
   if (millis() - voltLogAt < VOLT_LOG_MS) return;
   voltLogAt = millis();
-  if (ZMPT_FITTED) logVoltage();
-  if (CURRENT_FITTED) logCurrent();
+  if (ZMPT_FITTED && !SERIAL_LIGHT_ONLY) logVoltage();
+  if (CURRENT_FITTED && !SERIAL_LIGHT_ONLY) logCurrent();
 }
 
 // One line per reading, always with every value, so turning the pot or switching the mains
@@ -1234,6 +1249,7 @@ void handleStatus() {
   doc["volt"] = voltText();
   doc["cur"] = curText();
   doc["radar"] = radarText();
+  doc["light"] = outputDim() > 0 ? "ON (" + String(outputDim()) + "%)" : String("OFF");
   String body;
   serializeJson(doc, body);
   server.send(200, "application/json", body);
@@ -1293,6 +1309,7 @@ input,select{font-size:17px;padding:8px;max-width:95%}
 <button onclick="saveWifi()">Save &amp; connect</button><button onclick="forget()">Saved Wi-Fi hatao</button>
 <p id=wm></p>
 <h3>Light</h3>
+<p id=ls class=box>...</p>
 <button onclick="q('on=1')">ON</button><button onclick="q('on=0')">OFF</button>
 <button onclick="q('demo=1')">&#9654; Demo</button><button onclick="q('demo=0')">&#9632; Stop</button>
 <button onclick="q('blink=1')">Blink 1s</button><button onclick="q('blink=0')">Blink stop</button>
@@ -1311,10 +1328,14 @@ input,select{font-size:17px;padding:8px;max-width:95%}
 <h3>Mixing mode</h3>
 <button onclick="q('seq=1')">Baari-baari</button><button onclick="q('seq=0')">Saath</button>
 <script>
-function q(p){fetch('/set?'+p)}
+function q(p){const on=p.match(/^on=(\d)/);
+ if(on){const e=document.getElementById('ls');e.className='box wait';e.textContent='⏳ '+(on[1]==='1'?'ON':'OFF')+' bheja...';}
+ fetch('/set?'+p).then(st).catch(()=>{if(on)document.getElementById('ls').textContent='❌ Board ne jawab nahi diya'})}
 const ICON={ok:'✅ ',wait:'⏳ ',error:'❌ '};
 let scanned=false;
-function st(){fetch('/status').then(r=>r.json()).then(j=>{const e=document.getElementById('st');
+function st(){fetch('/status').then(r=>r.json()).then(j=>{const l=document.getElementById('ls');
+ const lon=j.light!=='OFF';l.className='box '+(lon?'ok':'error');l.textContent=(lon?'💡 Light ':'⚫ Light ')+j.light;
+ const e=document.getElementById('st');
  e.className='box '+j.state;e.textContent=ICON[j.state]+j.msg+(j.manual?' (manual override)':'');
  document.getElementById('vs').hidden=!j.volt;if(j.volt)document.getElementById('vt').textContent=j.volt;
  document.getElementById('cs').hidden=!j.cur;if(j.cur)document.getElementById('ct').textContent=j.cur;

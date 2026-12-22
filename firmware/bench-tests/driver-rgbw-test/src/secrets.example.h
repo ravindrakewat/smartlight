@@ -40,5 +40,8 @@
 // N-channel MOSFET switching a DC lamp (see README "DC lamp through a MOSFET"): 1 = wired.
 #define MOSFET_FITTED 0
 
+// Serial monitor: 1 = only "LIGHT ON / OFF" lines (voltage/current hidden).
+// #define SERIAL_LIGHT_ONLY 1
+
 // Serial monitor: 1 = only the voltage sensor's lines (default), 0 = every log line.
 // #define SERIAL_VOLT_ONLY 0
