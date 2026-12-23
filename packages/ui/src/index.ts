@@ -70,3 +70,8 @@ export {
   type TwoFactorSettingsLabels,
   type TwoFactorStatusValue,
 } from './components/TwoFactor';
+export {
+  McpConnectionsList,
+  type McpConnectionRow,
+  type McpConnectionsLabels,
+} from './components/McpConnections';

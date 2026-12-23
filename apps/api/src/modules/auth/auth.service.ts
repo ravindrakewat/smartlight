@@ -142,31 +142,44 @@ export async function issueSession(
   };
 }
 
+/**
+ * First sign-in step shared by the consoles and the AI-assistant (OAuth) sign-in:
+ * e-mail and password with the same timing equaliser, lockout and audit trail.
+ */
+export async function verifyCredentials(
+  email: string,
+  password: string,
+  request: Request,
+): Promise<UserWithOrg> {
+  const user = await authRepository.findUserByEmail(email);
+  if (!user) {
+    await verifyPassword(await dummyHash(), password);
+    await recordAuditSafely({
+      actorType: 'USER',
+      action: 'auth.login_failed',
+      metadata: { reason: 'unknown_email' },
+      request,
+    });
+    throw errors.invalidCredentials();
+  }
+
+  assertNotLocked(user);
+
+  if (!(await verifyPassword(user.passwordHash, password))) {
+    await recordFailure(user, 'auth.login_failed', request);
+    throw errors.invalidCredentials();
+  }
+
+  assertCanSignIn(user);
+  return user;
+}
+
 export const authService = {
   async login(
     input: { email: string; password: string; client: AuthClient },
     request: Request,
   ): Promise<IssuedSession | MfaChallengeResponse> {
-    const user = await authRepository.findUserByEmail(input.email);
-    if (!user) {
-      await verifyPassword(await dummyHash(), input.password);
-      await recordAuditSafely({
-        actorType: 'USER',
-        action: 'auth.login_failed',
-        metadata: { reason: 'unknown_email' },
-        request,
-      });
-      throw errors.invalidCredentials();
-    }
-
-    assertNotLocked(user);
-
-    if (!(await verifyPassword(user.passwordHash, input.password))) {
-      await recordFailure(user, 'auth.login_failed', request);
-      throw errors.invalidCredentials();
-    }
-
-    assertCanSignIn(user);
+    const user = await verifyCredentials(input.email, input.password, request);
 
     // Second step: a code from the authenticator app (or enrolment if the role requires it).
     if (user.totpEnabled || mfaService.isRequired(user.role)) {

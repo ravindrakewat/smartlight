@@ -28,7 +28,15 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@smart-light/ui', '@smart-light/shared'],
   async rewrites() {
     return apiProxyTarget
-      ? [{ source: '/api/:path*', destination: `${apiProxyTarget}/api/:path*` }]
+      ? [
+          { source: '/api/:path*', destination: `${apiProxyTarget}/api/:path*` },
+          // OAuth metadata for the AI-assistant issuer <this site>/api/oauth, at the
+          // path-inserted locations MCP clients try first (RFC 8414 and OIDC).
+          ...[
+            '/.well-known/oauth-authorization-server/api/oauth',
+            '/.well-known/openid-configuration/api/oauth',
+          ].map((source) => ({ source, destination: `${apiProxyTarget}${source}` })),
+        ]
       : [];
   },
   async headers() {

@@ -12,6 +12,60 @@ dotenv.config({ quiet: true });
 
 const logLevelSchema = z.enum(['debug', 'info', 'warn', 'error']);
 
+interface OAuthEnvInput {
+  NODE_ENV: string;
+  OAUTH_ISSUER?: string | undefined;
+  OAUTH_MCP_RESOURCE?: string | undefined;
+  OAUTH_JWKS?: string | undefined;
+  OAUTH_COOKIE_KEYS?: string | undefined;
+  OAUTH_MCP_CLIENT_SECRET?: string | undefined;
+}
+
+/** Checks the OAuth settings together; called only when OAUTH_ENABLED=true. */
+function validateOAuthEnv(value: OAuthEnvInput, context: z.RefinementCtx): void {
+  const issue = (path: keyof OAuthEnvInput, message: string) =>
+    context.addIssue({ code: 'custom', path: [path], message });
+  const isProduction = value.NODE_ENV === NodeEnvironment.Production;
+  const httpsOnly = (raw: string | undefined, path: keyof OAuthEnvInput) => {
+    if (!raw) {
+      issue(path, `${path} is required when OAUTH_ENABLED=true`);
+      return null;
+    }
+    const url = new URL(raw);
+    if (isProduction && url.protocol !== 'https:') {
+      issue(path, 'Production must use https://');
+    }
+    if (url.search || url.hash) {
+      issue(path, 'Must not contain a query string or fragment');
+    }
+    return url;
+  };
+  const issuer = httpsOnly(value.OAUTH_ISSUER, 'OAUTH_ISSUER');
+  if (issuer && issuer.pathname !== '/api/oauth') {
+    issue('OAUTH_ISSUER', 'The issuer path must be exactly /api/oauth');
+  }
+  httpsOnly(value.OAUTH_MCP_RESOURCE, 'OAUTH_MCP_RESOURCE');
+  try {
+    const parsed = JSON.parse(value.OAUTH_JWKS ?? '') as { keys?: unknown };
+    const keys = Array.isArray(parsed.keys) ? (parsed.keys as Record<string, unknown>[]) : [];
+    if (
+      keys.length === 0 ||
+      keys.some((key) => key.kty !== 'EC' || key.crv !== 'P-256' || !key.d || !key.kid)
+    ) {
+      issue('OAUTH_JWKS', 'Must be a private JWKS of P-256 (ES256) keys, each with a kid');
+    }
+  } catch {
+    issue('OAUTH_JWKS', 'Must be a JSON Web Key Set (node apps/api/scripts/oauth-keys.mjs)');
+  }
+  const cookieKeys = (value.OAUTH_COOKIE_KEYS ?? '').split(',').filter(Boolean);
+  if (cookieKeys.length === 0 || cookieKeys.some((key) => key.length < 32)) {
+    issue('OAUTH_COOKIE_KEYS', 'One or more comma-separated keys of at least 32 characters');
+  }
+  if ((value.OAUTH_MCP_CLIENT_SECRET ?? '').length < 32) {
+    issue('OAUTH_MCP_CLIENT_SECRET', 'Must be at least 32 characters');
+  }
+}
+
 const apiEnvSchema = z
   .object({
     NODE_ENV: nodeEnvSchema.default(NodeEnvironment.Development),
@@ -155,6 +209,31 @@ const apiEnvSchema = z
     MQTT_PASSWORD: z.string().min(1).optional(),
     /** Fixed id so the broker keeps the worker's session across restarts. */
     MQTT_CLIENT_ID: z.string().min(1).default('sl-backend-worker'),
+
+    /**
+     * OAuth 2.1 authorization server for AI assistants (MCP, Phase 1, read-only).
+     * Off unless `true`; every OAUTH_* value below is then required.
+     */
+    OAUTH_ENABLED: z.stringbool().optional(),
+    /**
+     * Public issuer URL. Must end in `/api/oauth` (where the server is mounted) and is
+     * normally the web console's origin, reached through its /api proxy, e.g.
+     * https://www.aiapplewala.com/api/oauth (locally http://localhost:3001/api/oauth).
+     */
+    OAUTH_ISSUER: z.url().optional(),
+    /** Canonical URL of the MCP server, the only resource tokens can be issued for. */
+    OAUTH_MCP_RESOURCE: z.url().optional(),
+    /**
+     * Private signing keys as a JSON Web Key Set (ES256). Persisted here so keys survive
+     * restarts. Generate with: node apps/api/scripts/oauth-keys.mjs
+     */
+    OAUTH_JWKS: z.string().optional(),
+    /** Comma-separated cookie signing keys (each at least 32 characters); newest first. */
+    OAUTH_COOKIE_KEYS: z.string().optional(),
+    /** Secret of the MCP server's own confidential client (token exchange only). */
+    OAUTH_MCP_CLIENT_SECRET: z.string().optional(),
+    /** How long a connection lasts before the user must approve it again. */
+    OAUTH_GRANT_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   })
   .superRefine((value, context) => {
     if (value.NODE_ENV === NodeEnvironment.Production && !value.MFA_ENCRYPTION_KEY) {
@@ -188,6 +267,9 @@ const apiEnvSchema = z
         message: 'Production must use TLS (mqtts://)',
       });
     }
+    if (value.OAUTH_ENABLED) {
+      validateOAuthEnv(value, context);
+    }
     if (value.SMS_PROVIDER !== 'msg91') {
       return;
     }
@@ -206,9 +288,13 @@ const apiEnvSchema = z
     }
   });
 
-export type ApiEnv = Omit<z.infer<typeof apiEnvSchema>, 'COOKIE_SECURE' | 'API_DOCS_ENABLED'> & {
+export type ApiEnv = Omit<
+  z.infer<typeof apiEnvSchema>,
+  'COOKIE_SECURE' | 'API_DOCS_ENABLED' | 'OAUTH_ENABLED'
+> & {
   COOKIE_SECURE: boolean;
   API_DOCS_ENABLED: boolean;
+  OAUTH_ENABLED: boolean;
 };
 
 function parseEnv(): ApiEnv {
@@ -225,6 +311,7 @@ function parseEnv(): ApiEnv {
     ...result.data,
     COOKIE_SECURE: result.data.COOKIE_SECURE ?? isProduction,
     API_DOCS_ENABLED: result.data.API_DOCS_ENABLED ?? !isProduction,
+    OAUTH_ENABLED: result.data.OAUTH_ENABLED ?? false,
   };
 }
 

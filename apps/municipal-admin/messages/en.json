@@ -1452,5 +1452,82 @@
     "atPole": "At the pole ({metres} m)",
     "gpsRecorded": "GPS recorded",
     "openMap": "Open on map"
+  },
+  "OAuth": {
+    "title": "Connect an AI assistant",
+    "subtitle": "AI assistant connection",
+    "loginBody": "Sign in with your Control Centre account to let an AI assistant read your city's lighting data.",
+    "requestedBy": "Requested by: {name}",
+    "clientUnverified": "name given by the assistant itself, not verified",
+    "unnamedClient": "Unnamed assistant",
+    "email": "Email address",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…",
+    "consentTitle": "Allow read-only access?",
+    "signedInAs": "Signed in as",
+    "municipality": "Municipality",
+    "platformAccount": "Platform account (the assistant must name the municipality for each question)",
+    "permissionsTitle": "The assistant will be able to:",
+    "scopes": {
+      "lighting": "View the city overview, zones, poles, live readings, controllers and schedules",
+      "alerts": "View alerts raised by the lights",
+      "reports": "View energy and fault reports",
+      "workorders": "View repair jobs (work orders)",
+      "inventory": "View spare-part stock"
+    },
+    "readOnly": "Read-only. The assistant cannot switch, dim or configure any light and cannot change any data.",
+    "returnTo": "After you choose, you will return to {host}.",
+    "allow": "Allow",
+    "allowing": "Connecting…",
+    "deny": "Deny",
+    "returning": "Returning to the assistant…",
+    "expiredTitle": "This request has expired",
+    "expiredBody": "The connection request has expired or was opened in a different browser. Start the connection again from the AI assistant.",
+    "revokeHint": "You can disconnect this assistant at any time in Settings → AI assistant connections.",
+    "errors": {
+      "INVALID_CREDENTIALS": "The email or password is incorrect.",
+      "ACCOUNT_LOCKED": "Too many failed attempts. Try again in 15 minutes.",
+      "ACCOUNT_DISABLED": "This account has been disabled. Contact your administrator.",
+      "TENANT_SUSPENDED": "This municipality is currently suspended.",
+      "ROLE_NOT_ALLOWED": "This account cannot connect an AI assistant.",
+      "MFA_SETUP_REQUIRED": "Turn on two-factor sign-in in the Control Centre first, then connect again.",
+      "INVALID_MFA_CODE": "The code is not correct or has expired. Check the time on your phone and try the newest code.",
+      "MFA_CHALLENGE_INVALID": "This sign-in step has expired. Sign in again.",
+      "OAUTH_INTERACTION_EXPIRED": "This request has expired. Start the connection again from the assistant.",
+      "OAUTH_NO_SCOPE": "Your role cannot grant any of the permissions this assistant asked for.",
+      "TOO_MANY_REQUESTS": "Too many attempts. Please wait a few minutes.",
+      "NETWORK_ERROR": "Cannot reach the server. Check your connection.",
+      "generic": "Something went wrong. Please try again."
+    },
+    "withheldTitle": "Not included for your role:",
+    "withheldReason": "Your role cannot open these in the Control Centre, so the assistant will not get them either.",
+    "roleLimits": {
+      "controllerList": "The controller (device) list"
+    }
+  },
+  "AiConnections": {
+    "title": "AI assistant connections",
+    "description": "Assistants such as Claude or ChatGPT that you allowed to read data with your account.",
+    "intro": "Each connection can only read data your role can see. It cannot switch, dim or configure any light, or change any data. Disconnecting stops it at once.",
+    "none": "No AI assistant is connected.",
+    "unnamed": "Unnamed assistant",
+    "unverified": "name given by the assistant itself",
+    "readOnly": "Read-only",
+    "since": "Connected {date}",
+    "until": "expires {date}",
+    "disconnect": "Disconnect",
+    "confirm": "Yes, disconnect",
+    "cancel": "Cancel",
+    "disconnected": "The assistant was disconnected. It can no longer read any data.",
+    "failed": "Could not disconnect. Please try again.",
+    "failedToLoad": "Could not load connections. Please refresh the page.",
+    "scopes": {
+      "lighting": "City overview, zones, poles, live readings, controllers and schedules",
+      "alerts": "Alerts raised by the lights",
+      "reports": "Energy and fault reports",
+      "workorders": "Repair jobs (work orders)",
+      "inventory": "Spare-part stock"
+    }
   }
 }

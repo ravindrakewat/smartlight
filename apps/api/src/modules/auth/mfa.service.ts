@@ -150,6 +150,36 @@ async function loadChallenge(token: string) {
   return { challenge, user };
 }
 
+/**
+ * Checks the code for a loaded challenge, counts a wrong code towards the lockout,
+ * and consumes the challenge (single use). Throws on any failure.
+ */
+async function consumeChallengeCode(
+  challengeId: string,
+  user: UserWithOrg,
+  code: string,
+  allowRecovery: boolean,
+  request: Request,
+): Promise<Extract<CodeCheck, { ok: true }>> {
+  const check = await checkCode(user, code, allowRecovery);
+  if (!check.ok || !(await spendCode(user.id, check))) {
+    await prisma.mfaChallenge.update({
+      where: { id: challengeId },
+      data: { attempts: { increment: 1 } },
+    });
+    await recordFailure(user, 'auth.mfa_failed', request);
+    throw invalidCode();
+  }
+  const consumed = await prisma.mfaChallenge.updateMany({
+    where: { id: challengeId, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+  if (consumed.count !== 1) {
+    throw invalidChallenge();
+  }
+  return check;
+}
+
 export const mfaService = {
   isAllowed(role: UserRoleName): boolean {
     return (MFA_ROLES as readonly string[]).includes(role);
@@ -163,7 +193,7 @@ export const mfaService = {
   async createChallenge(
     user: UserWithOrg,
     purpose: 'verify' | 'setup',
-    client: AuthClient,
+    client: AuthClient | 'mcp',
     request: Request,
   ): Promise<MfaChallengeResponse> {
     const token = randomBytes(32).toString('base64url');
@@ -191,7 +221,7 @@ export const mfaService = {
   /** Enrolment during sign-in, from a `setup` challenge. */
   async setupFromChallenge(token: string): Promise<MfaSetupResponse> {
     const { challenge, user } = await loadChallenge(token);
-    if (challenge.purpose !== 'setup') {
+    if (challenge.purpose !== 'setup' || challenge.client === 'mcp') {
       throw invalidChallenge();
     }
     return startEnrolment(user);
@@ -208,26 +238,11 @@ export const mfaService = {
     assertCanSignIn(user);
 
     const enrolling = challenge.purpose === 'setup';
-    if (enrolling && user.totpEnabled) {
+    // An AI-assistant sign-in challenge can never become a console session.
+    if ((enrolling && user.totpEnabled) || challenge.client === 'mcp') {
       throw invalidChallenge();
     }
-    const check = await checkCode(user, code, !enrolling);
-    if (!check.ok || !(await spendCode(user.id, check))) {
-      await prisma.mfaChallenge.update({
-        where: { id: challenge.id },
-        data: { attempts: { increment: 1 } },
-      });
-      await recordFailure(user, 'auth.mfa_failed', request);
-      throw invalidCode();
-    }
-
-    const consumed = await prisma.mfaChallenge.updateMany({
-      where: { id: challenge.id, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
-    if (consumed.count !== 1) {
-      throw invalidChallenge();
-    }
+    const check = await consumeChallengeCode(challenge.id, user, code, !enrolling, request);
 
     let recoveryCodes: string[] | undefined;
     if (enrolling) {
@@ -259,6 +274,34 @@ export const mfaService = {
       metadata: { client: challenge.client, mfa: check.kind },
     });
     return { issued, client, ...(recoveryCodes ? { recoveryCodes } : {}) };
+  },
+
+  /**
+   * Second step of the AI-assistant (OAuth) sign-in: checks a `verify` challenge's
+   * code with the same lockout and single-use rules, but issues no console session.
+   * Enrolment is not offered there: the user must set up two-factor in the console.
+   */
+  async verifyChallengeCode(token: string, code: string, request: Request): Promise<UserWithOrg> {
+    const { challenge, user } = await loadChallenge(token);
+    if (challenge.purpose !== 'verify' || challenge.client !== 'mcp') {
+      throw invalidChallenge();
+    }
+    assertNotLocked(user);
+    assertCanSignIn(user);
+    const check = await consumeChallengeCode(challenge.id, user, code, true, request);
+    await authRepository.recordSuccessfulLogin(user.id);
+    if (check.kind === 'recovery') {
+      const left = await prisma.mfaRecoveryCode.count({ where: { userId: user.id, usedAt: null } });
+      await recordAudit({
+        tenantId: user.tenantId,
+        actorType: 'USER',
+        actorId: user.id,
+        action: 'auth.mfa_recovery_code_used',
+        metadata: { left, client: 'mcp' },
+        request,
+      });
+    }
+    return user;
   },
 
   async status(auth: AuthContext): Promise<MfaStatus> {
@@ -422,6 +465,8 @@ export const mfaService = {
     const rows = await prisma.session.findMany({
       where: {
         userId: auth.userId,
+        // AI-assistant connections are listed separately (/auth/mcp-connections).
+        client: { not: 'mcp' },
         revokedAt: null,
         rotatedAt: null,
         expiresAt: { gt: new Date() },

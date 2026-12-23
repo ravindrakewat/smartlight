@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { env } from '../config/env';
 import { agenciesRouter } from '../modules/agencies/agencies.routes';
 import { authRouter } from '../modules/auth/auth.routes';
+import { mcpConnectionsRouter } from '../modules/oauth/oauth.connections';
 import { citizenAuthRouter } from '../modules/citizen-auth/citizen-auth.module';
 import { complaintsRouter, publicComplaintsRouter } from '../modules/complaints/complaints.routes';
 import { dashboardRouter } from '../modules/dashboard/dashboard.module';
@@ -31,6 +32,7 @@ publicRouter.use(publicComplaintsRouter);
 
 /** Versioned business API: /api/v1/... */
 const v1Router = Router();
+v1Router.use('/auth/mcp-connections', mcpConnectionsRouter);
 v1Router.use('/auth', authRouter);
 v1Router.use('/public', publicRouter);
 v1Router.use('/tenants', tenantsRouter);

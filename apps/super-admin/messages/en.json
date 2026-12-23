@@ -414,5 +414,29 @@
     "none": "No active sessions.",
     "showAll": "Show all {count} sessions",
     "showFewer": "Show fewer"
+  },
+  "AiConnections": {
+    "title": "AI assistant connections",
+    "description": "Assistants such as Claude or ChatGPT that you allowed to read data with your account.",
+    "intro": "Each connection can only read data your role can see. It cannot switch, dim or configure any light, or change any data. Disconnecting stops it at once.",
+    "none": "No AI assistant is connected.",
+    "unnamed": "Unnamed assistant",
+    "unverified": "name given by the assistant itself",
+    "readOnly": "Read-only",
+    "since": "Connected {date}",
+    "until": "expires {date}",
+    "disconnect": "Disconnect",
+    "confirm": "Yes, disconnect",
+    "cancel": "Cancel",
+    "disconnected": "The assistant was disconnected. It can no longer read any data.",
+    "failed": "Could not disconnect. Please try again.",
+    "failedToLoad": "Could not load connections. Please refresh the page.",
+    "scopes": {
+      "lighting": "City overview, zones, poles, live readings, controllers and schedules",
+      "alerts": "Alerts raised by the lights",
+      "reports": "Energy and fault reports",
+      "workorders": "Repair jobs (work orders)",
+      "inventory": "Spare-part stock"
+    }
   }
 }
