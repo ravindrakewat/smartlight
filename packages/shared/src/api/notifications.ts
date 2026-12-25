@@ -31,10 +31,7 @@ export const listNotificationsQuerySchema = paginationQuerySchema.extend({
 });
 
 export const markNotificationsReadSchema = z
-  .union([
-    z.object({ ids: z.array(z.uuid()).min(1).max(100) }),
-    z.object({ all: z.literal(true) }),
-  ])
+  .union([z.object({ ids: z.array(z.uuid()).min(1).max(100) }), z.object({ all: z.literal(true) })])
   .meta({ id: 'MarkNotificationsReadRequest' });
 
 export const unreadCountSchema = z.object({ unread: z.number().int() }).meta({ id: 'UnreadCount' });

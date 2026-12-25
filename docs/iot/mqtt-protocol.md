@@ -119,12 +119,12 @@ the controller sends compact binary frames; the backend decodes them into the sa
 v1 payloads. Source of truth: `packages/shared/src/iot/lorawan.ts`, mirrored in
 `sl_protocol.h` (`SL_LW_*`).
 
-| Port | Direction | Bytes | Content |
-| --- | --- | --- | --- |
-| 10 | up | 22 | Telemetry: flags (lamp, motion, dark, dark-known, mode), dim %, V x10, mA, W x10, Wh, board C (-128 = none), clock, uptime |
-| 20 | up | 8 | Event: event code, severity, clock, cleared-event code |
-| 30 | up | 18 | Command acknowledgement: command id (16 bytes), status |
-| 40 | down | 28 / 22 | `set_output` (on, dim, override-until, expiry) / `set_auto` (expiry) |
+| Port | Direction | Bytes   | Content                                                                                                                    |
+| ---- | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 10   | up        | 22      | Telemetry: flags (lamp, motion, dark, dark-known, mode), dim %, V x10, mA, W x10, Wh, board C (-128 = none), clock, uptime |
+| 20   | up        | 8       | Event: event code, severity, clock, cleared-event code                                                                     |
+| 30   | up        | 18      | Command acknowledgement: command id (16 bytes), status                                                                     |
+| 40   | down      | 28 / 22 | `set_output` (on, dim, override-until, expiry) / `set_auto` (expiry)                                                       |
 
 Big-endian, byte 0 = version 1. Everything fits IN865 DR0 (51 bytes). Schedules and
 configuration are not sent over LoRaWAN (too large); they use Wi-Fi / 4G.
@@ -137,4 +137,3 @@ command id as the queue item id, confirmed, port 40.
 **Status: simulator-tested only.** The RAK3172 and the gateway are ordered and not
 yet received; no real OTAA join or radio frame has been tested. The firmware driver
 is not written yet.
-
