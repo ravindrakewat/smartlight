@@ -254,7 +254,7 @@ Requires the four local servers above (database 5434, API 4000, console 3001, MC
    `http://localhost:6274/?MCP_PROXY_AUTH_TOKEN=...`; open **that exact URL** (use `localhost`, not
    `127.0.0.1`, because the allowed origin and callback are `http://localhost:6274`).
 2. Left panel: **Transport Type** = `Streamable HTTP`, **URL** = `http://localhost:4100/mcp`,
-   **Connection Type** = `Direct`.
+   **Connection Type** = `Direct` or `Via Proxy` (both were tested).
 3. Click **Open Auth Settings** → **Quick OAuth Flow** (or **Guided OAuth Flow** to watch each step:
    metadata discovery → client registration → authorization → token).
 4. The browser goes to `http://localhost:3001/oauth/<id>` (the Smart Light page). Sign in, for example
@@ -265,7 +265,9 @@ Requires the four local servers above (database 5434, API 4000, console 3001, MC
 6. Click **Connect**, then **Tools → List Tools**: 17 tools. Run for example `get_city_overview`,
    `list_zones`, `get_pole_live_status` with `pole` = `IND-000001-8`, `list_alerts`.
 7. Role test: clear the OAuth state in the Inspector (**Clear OAuth State**), repeat with
-   `manager@prakash.smartlight.local`. The consent screen shows four permissions and, under "Not
+   `manager@prakash.smartlight.local`. The sign-in of step 4 is remembered for about 10 minutes, so
+   the consent page would show the previous person again: run this step in a private (InPrivate /
+   incognito) window opened on the full Inspector URL, or wait 10 minutes. The consent screen shows four permissions and, under "Not
    included for your role", energy reports and the controller list. `get_energy_report` then answers
    "not granted the reports:read permission"; `list_devices` answers FORBIDDEN.
 8. Revocation test: sign in to the console at `http://localhost:3001` as the same user → **Settings**
@@ -274,22 +276,26 @@ Requires the four local servers above (database 5434, API 4000, console 3001, MC
 9. Decline test: start the flow again and click **Deny**; the Inspector reports `access_denied`.
 
 If the Inspector reports a CORS or "failed to fetch" error, check that the console runs on 3001 with
-the `.env.local` proxy and that you opened the Inspector on `localhost:6274`.
+the `.env.local` proxy and that you opened the Inspector on `localhost:6274`. If it reports
+`spawn mcp-server-everything ENOENT` or "Cannot POST /register", the Transport Type has fallen back to
+`STDIO` (clearing site data resets it): choose `Streamable HTTP` and the URL again before connecting.
+"Did you add the proxy session token" means the page was opened without the `MCP_PROXY_AUTH_TOKEN`
+part of the URL.
 
-## 7. Test results (executed locally on 2026-12-24)
+## 7. Test results (executed locally on 2026-12-24 and 2026-12-25)
 
-| Check                                                               | Result                                                                                                                                                                                                    |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run typecheck` (11 workspaces)                                 | pass                                                                                                                                                                                                      |
-| `npm run lint`                                                      | pass, 0 warnings                                                                                                                                                                                          |
-| `npm run check:i18n`                                                | pass                                                                                                                                                                                                      |
-| `npm run test`                                                      | API 176/176 (124 existing + 52 OAuth), MCP 37/37, shared 23/23                                                                                                                                            |
-| `npm run build` + `build:mcp`                                       | pass (3 Next apps, API, MCP)                                                                                                                                                                              |
-| Local end-to-end through the Next proxy (scripted browser + client) | MUNICIPAL_ADMIN: 5 scopes, 17/17 tools pass. AGENCY_MANAGER: consent shows 4 scopes + withheld reports + controller-list limit, token has 4 scopes; reports and controller list refused, other tools pass |
-| Browser CORS for the Inspector (origin `http://localhost:6274`)     | discovery, registration, token and MCP preflights allowed; foreign origins refused                                                                                                                        |
-| Settings connections API on local data                              | lists connections with name and scopes; device list shows no `mcp` sessions                                                                                                                               |
-| MCP Inspector 0.21.2 (CLI mode, token from the local OAuth flow)    | `tools/list` = 17 read-only tools; 5 tool calls OK; invalid token refused                                                                                                                                 |
-| MCP Inspector UI OAuth flow                                         | **not executed by Claude** (needs a person in the browser): see the manual steps in §6                                                                                                                    |
+| Check                                                                  | Result                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run typecheck` (11 workspaces)                                    | pass                                                                                                                                                                                                                                                           |
+| `npm run lint`                                                         | pass, 0 warnings                                                                                                                                                                                                                                               |
+| `npm run check:i18n`                                                   | pass                                                                                                                                                                                                                                                           |
+| `npm run test`                                                         | API 176/176 (124 existing + 52 OAuth), MCP 37/37, shared 23/23                                                                                                                                                                                                 |
+| `npm run build` + `build:mcp`                                          | pass (3 Next apps, API, MCP)                                                                                                                                                                                                                                   |
+| Local end-to-end through the Next proxy (scripted browser + client)    | MUNICIPAL_ADMIN: 5 scopes, 17/17 tools pass. AGENCY_MANAGER: consent shows 4 scopes + withheld reports + controller-list limit, token has 4 scopes; reports and controller list refused, other tools pass                                                      |
+| Browser CORS for the Inspector (origin `http://localhost:6274`)        | discovery, registration, token and MCP preflights allowed; foreign origins refused                                                                                                                                                                             |
+| Settings connections API on local data                                 | lists connections with name and scopes; device list shows no `mcp` sessions                                                                                                                                                                                    |
+| MCP Inspector 0.21.2 (CLI mode, token from the local OAuth flow)       | `tools/list` = 17 read-only tools; 5 tool calls OK; invalid token refused                                                                                                                                                                                      |
+| MCP Inspector UI OAuth flow (manual, by the project owner, 2026-12-25) | all passed: admin sign-in + consent (5 scopes), 17 tools, `get_city_overview` data; Settings → Disconnect ended access at once (`invalid_token`); Deny → `access_denied`; agency manager consent 4 scopes + "Not included" list, `get_energy_report` FORBIDDEN |
 
 The "Vercel proxy" checks ran against the **local Next.js rewrite**, which uses the same
 configuration as Vercel. They have not been run on Vercel itself.
@@ -367,8 +373,9 @@ bench boards, Neon database password, `JWT_ACCESS_SECRET`, `MFA_ENCRYPTION_KEY` 
 - The connection name shown in Settings is the name the assistant registered itself with (marked
   unverified).
 - Grants last 30 days (`OAUTH_GRANT_TTL_DAYS`); the person must sign in and approve again after that.
-- The Inspector UI browser flow has not been executed by Claude; the same flow was executed by
-  script, and the Inspector CLI was run with a token from it.
+- The consent page has no "Not you? Use another account" option. The OAuth sign-in is remembered for
+  about 10 minutes (browser session), so switching accounts on one browser needs a private window or
+  a short wait. Found in the manual test; not fixed in Phase 1.
 - Vercel itself has not been tested; the same rewrite was tested through the local Next.js proxy.
 - DCR is open to the approved callbacks (required by Claude/ChatGPT); Client ID Metadata Documents
   are not enabled yet.
