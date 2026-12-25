@@ -5,22 +5,22 @@ production unless it says so.
 
 ## Branches (local only, not pushed)
 
-| Branch | Based on | Contents | Status |
-| --- | --- | --- | --- |
-| `main` | — | Everything deployed so far (Render API, three Vercel apps) | Live |
-| `feat/phase1-admin-2fa` | `main` | Admin two-factor sign-in, sessions, rate-limit tests | Done, tested locally; **awaiting approval to deploy** |
-| `feat/phase2-iot-foundation` | `feat/phase1-admin-2fa` | Database foundation, LoRaWAN integration (simulator) | In progress |
+| Branch                       | Based on                | Contents                                                   | Status                                                |
+| ---------------------------- | ----------------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
+| `main`                       | —                       | Everything deployed so far (Render API, three Vercel apps) | Live                                                  |
+| `feat/phase1-admin-2fa`      | `main`                  | Admin two-factor sign-in, sessions, rate-limit tests       | Done, tested locally; **awaiting approval to deploy** |
+| `feat/phase2-iot-foundation` | `feat/phase1-admin-2fa` | Database foundation, LoRaWAN integration (simulator)       | In progress                                           |
 
 Do not push or merge either branch without the owner's approval.
 
 ## Hardware status
 
-| Item | Status |
-| --- | --- |
-| ESP32-S3 controller board | Bench only; never connected to a pole |
-| A7670C 4G | Planned; firmware driver not written |
-| RAK3172 LoRaWAN module | **Ordered, not received**; exact variant and firmware unknown |
-| LoRaWAN gateway | **Ordered, not received**; model unknown |
+| Item                      | Status                                                        |
+| ------------------------- | ------------------------------------------------------------- |
+| ESP32-S3 controller board | Bench only; never connected to a pole                         |
+| A7670C 4G                 | Planned; firmware driver not written                          |
+| RAK3172 LoRaWAN module    | **Ordered, not received**; exact variant and firmware unknown |
+| LoRaWAN gateway           | **Ordered, not received**; model unknown                      |
 
 No physical radio test (OTAA join, uplink, downlink) has happened. Everything LoRaWAN below
 is simulator-based and labelled as such.
@@ -28,6 +28,7 @@ is simulator-based and labelled as such.
 ## Done
 
 ### Phase 1 — admin security (`feat/phase1-admin-2fa`)
+
 - TOTP two-factor: required for SUPER_ADMIN, optional for MUNICIPAL_ADMIN; recovery codes;
   sessions list / revoke; admin reset; emergency reset script.
 - Rate limiting verified on the running dev API: 20 failed logins → 401, 21st → 429;
@@ -36,6 +37,7 @@ is simulator-based and labelled as such.
 - Docs: `docs/security/phase1-two-factor.md` (deploy and rollback).
 
 ### Phase 2 — database foundation (`feat/phase2-iot-foundation`)
+
 - Migration `20261124230247_iot_foundation_geography_devices` (additive), applied to the
   **local dev DB only**, after a local backup. Details and rollback: `docs/DATABASE_MIGRATIONS.md`.
 - Ward mapping script `npm run map:wards` (dry run default); run locally: 38 wards, 264 poles.
@@ -44,6 +46,7 @@ is simulator-based and labelled as such.
   (`device_commands.transmittedAt`, unique `lorawan_devices.appKeyFingerprint`), local only.
 
 ### Phase 3 — LoRaWAN integration, simulator-tested (`feat/phase2-iot-foundation`)
+
 - Compact frames for the RAK3172 link (`packages/shared/src/iot/lorawan.ts`, mirrored in
   `sl_protocol.h`, documented in `docs/iot/mqtt-protocol.md`).
 - ChirpStack v4 event processing (`apps/api/src/modules/lorawan/`): up, join, ack, txack;
@@ -58,7 +61,9 @@ is simulator-based and labelled as such.
   TLS + ACL): **written, never started** (no Docker on this PC).
 
 ### Phase 4 — operations modules (`feat/phase2-iot-foundation`)
+
 Gateways / LoRaWAN screens are parked on the owner's request (2026-11-25).
+
 - Reports page (console): `/v1/reports/breakdown` (daily/monthly trend, faults, wards incl.
   legacy ward text, technician and agency performance, simulated-controller count); CSV per
   table, work-order CSV, A4 print view for Save as PDF. Energy is measured only; no savings
@@ -87,11 +92,11 @@ must also be added in the ChirpStack UI), no dashboard screens yet.
 
 ## Test baseline (local)
 
-| Suite | Result (2026-11-25) |
-| --- | --- |
-| API (`npm run test -w @smart-light/api`) | 110 passed (71 original + 19 security + 5 TOTP + 2 rate limit + 8 LoRaWAN + 4 registry API + 1 bridge end-to-end) |
-| Shared (`npm run test -w @smart-light/shared`) | 23 passed (17 + 6 LoRaWAN codec) |
-| Typecheck, lint, i18n | Clean |
+| Suite                                          | Result (2026-11-25)                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| API (`npm run test -w @smart-light/api`)       | 110 passed (71 original + 19 security + 5 TOTP + 2 rate limit + 8 LoRaWAN + 4 registry API + 1 bridge end-to-end) |
+| Shared (`npm run test -w @smart-light/shared`) | 23 passed (17 + 6 LoRaWAN codec)                                                                                  |
+| Typecheck, lint, i18n                          | Clean                                                                                                             |
 
 ## Next tasks (in order)
 

@@ -20,3 +20,4 @@ export * from './api/inventory';
 export * from './api/notifications';
 export * from './api/platform';
 export * from './api/lorawan';
+export * from './api/mcp';

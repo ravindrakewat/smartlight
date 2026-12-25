@@ -14,13 +14,13 @@ RAK3172 (on the ESP32-S3 controller) ──radio IN865──► Gateway (model T
    ◄── application/{app}/device/{devEui}/command/down (downlinks)
 ```
 
-| Service | Image | Port | Notes |
-| --- | --- | --- | --- |
-| chirpstack | `chirpstack/chirpstack:4` | 127.0.0.1:8080 | UI + gRPC API; reach via SSH tunnel or TLS proxy |
-| chirpstack-gateway-bridge-in865 | `chirpstack/chirpstack-gateway-bridge:4` | 1700/udp | Firewall the gateway's IP |
-| mosquitto | `eclipse-mosquitto:2` | 8883 (TLS) | 1883 stays inside the Docker network |
-| postgres | `postgres:16-alpine` | — | ChirpStack's own database (not the platform's) |
-| redis | `redis:7-alpine` | — | ChirpStack device sessions |
+| Service                         | Image                                    | Port           | Notes                                            |
+| ------------------------------- | ---------------------------------------- | -------------- | ------------------------------------------------ |
+| chirpstack                      | `chirpstack/chirpstack:4`                | 127.0.0.1:8080 | UI + gRPC API; reach via SSH tunnel or TLS proxy |
+| chirpstack-gateway-bridge-in865 | `chirpstack/chirpstack-gateway-bridge:4` | 1700/udp       | Firewall the gateway's IP                        |
+| mosquitto                       | `eclipse-mosquitto:2`                    | 8883 (TLS)     | 1883 stays inside the Docker network             |
+| postgres                        | `postgres:16-alpine`                     | —              | ChirpStack's own database (not the platform's)   |
+| redis                           | `redis:7-alpine`                         | —              | ChirpStack device sessions                       |
 
 The platform keeps its own PostgreSQL; ChirpStack's database is separate.
 

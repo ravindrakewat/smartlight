@@ -221,12 +221,38 @@ model Session {
   revokedAt DateTime? @db.Timestamptz(3)
   rotatedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  /// Set when the session represents an AI-assistant (MCP) OAuth grant (`client` = `mcp`).
+  /// Revoking the session revokes the grant, and the other way round.
+  oauthGrantId String? @unique
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([familyId])
   @@map("sessions")
+}
+
+/// Storage for the OAuth authorization server (oidc-provider adapter): grants,
+/// authorization codes, refresh tokens, registered clients and login interactions.
+/// Token values are never stored in readable form by the API's own code.
+model OAuthRecord {
+  /// oidc-provider model name, e.g. `Grant`, `AuthorizationCode`, `RefreshToken`.
+  model      String
+  id         String
+  payload    Json
+  grantId    String?
+  userCode   String?
+  uid        String?
+  expiresAt  DateTime? @db.Timestamptz(3)
+  consumedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([model, id])
+  @@index([grantId])
+  @@index([uid])
+  @@index([userCode])
+  @@index([expiresAt])
+  @@map("oauth_records")
 }
 
 /// Member of the public, identified by a verified mobile number (OTP).

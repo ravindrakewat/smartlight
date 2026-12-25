@@ -10,6 +10,11 @@ export interface AuthContext {
   tenantId: string | null;
   agencyId: string | null;
   sessionId: string;
+  /**
+   * Present only for tokens an AI assistant obtained through OAuth token exchange:
+   * the client acting for the user and the read scopes it was granted.
+   */
+  delegation?: { actor: string; scopes: string[] };
 }
 
 export function setAuth(res: Response, auth: AuthContext): void {

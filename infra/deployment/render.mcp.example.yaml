@@ -1,0 +1,60 @@
+# NOT A BLUEPRINT. Render only reads render.yaml; this file is a reviewed plan for the
+# read-only MCP service (Phase 1). Nothing here is deployed automatically. Copy the
+# service into render.yaml only after approval (see MCP_SETUP.md, "Render deployment plan").
+#
+# Free web services sleep after ~15 minutes idle; the first AI request after that waits
+# for a cold start (~30-60 s). The MCP client retries once within a 30 s budget.
+
+services:
+  - type: web
+    name: smart-light-mcp
+    runtime: node
+    plan: free # starter (~$7/month) avoids sleeping; free is fine for a pilot
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build -w @smart-light/shared && npm run build -w @smart-light/mcp
+    startCommand: npm run start -w @smart-light/mcp
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: '22.14.0'
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      # Public MCP URL = OAuth resource. Must equal OAUTH_MCP_RESOURCE on the API.
+      - key: MCP_PUBLIC_URL
+        value: https://smart-light-mcp.onrender.com/mcp
+      - key: OAUTH_ISSUER
+        value: https://www.aiapplewala.com/api/oauth
+      # Server-to-server calls go straight to the API (no Vercel hop).
+      - key: OAUTH_JWKS_URL
+        value: https://smart-light-api.onrender.com/api/oauth/jwks
+      - key: OAUTH_TOKEN_URL
+        value: https://smart-light-api.onrender.com/api/oauth/token
+      - key: API_BASE_URL
+        value: https://smart-light-api.onrender.com/api
+      - key: API_TIMEOUT_MS
+        value: '10000'
+      - key: MCP_CLIENT_ID
+        value: smart-light-mcp
+      # Same value as OAUTH_MCP_CLIENT_SECRET on the API service.
+      - key: MCP_CLIENT_SECRET
+        sync: false
+      - key: HISTORY_START_DATE
+        value: '2026-12-23'
+      - key: RATE_LIMIT_PER_MINUTE
+        value: '60'
+      # Empty in production: Claude and ChatGPT call from their servers, not browsers.
+      - key: MCP_ALLOWED_ORIGINS
+        value: ''
+
+# Added to the existing smart-light-api service (values set in the dashboard):
+#   OAUTH_ENABLED=true
+#   OAUTH_ISSUER=https://www.aiapplewala.com/api/oauth
+#   OAUTH_MCP_RESOURCE=https://smart-light-mcp.onrender.com/mcp
+#   OAUTH_JWKS, OAUTH_COOKIE_KEYS, OAUTH_MCP_CLIENT_SECRET  (sync: false; from oauth-keys.mjs)
+#   OAUTH_GRANT_TTL_DAYS=30
+#   NODE_VERSION=22.14.0 (oidc-provider is ESM-only; the CommonJS API loads it via require(esm), Node >= 22.12)

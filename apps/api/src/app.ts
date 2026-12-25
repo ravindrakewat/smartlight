@@ -8,6 +8,7 @@ import { errorHandler } from './middlewares/error-handler';
 import { notFoundHandler } from './middlewares/not-found';
 import { apiRateLimit } from './middlewares/rate-limit';
 import { requestLogger } from './middlewares/request-logger';
+import { mountOAuth } from './modules/oauth/oauth.module';
 import { apiRouter } from './routes';
 
 const BODY_SIZE_LIMIT = '1mb';
@@ -22,6 +23,11 @@ export function createApp(): Express {
   // Request IDs are assigned first so every response, including body-parser errors, carries one.
   app.use(requestLogger);
   app.use(helmet());
+  // AI-assistant authorization server (off unless OAUTH_ENABLED=true). Mounted before
+  // CORS and the body parsers, which it handles itself.
+  if (env.OAUTH_ENABLED) {
+    mountOAuth(app);
+  }
   app.use(
     cors({
       origin: env.CORS_ORIGINS,
