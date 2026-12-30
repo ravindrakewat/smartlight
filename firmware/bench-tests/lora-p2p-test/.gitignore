@@ -1,0 +1,4 @@
+.pio/
+.vscode/
+# Shared LoRa key: never commit
+src/secrets.h

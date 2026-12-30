@@ -19,7 +19,7 @@
 // ---- Option B: cloud broker (EMQX Cloud / own VPS), as used with Render ----
 // #define MQTT_HOST "xxxxxxxx.ala.asia-southeast1.emqxsl.com"
 // #define MQTT_PORT 8883
-// #define MQTT_TLS 1          // TLS, certificate checked against src/mqtt_ca.h
+// #define MQTT_TLS 1          // TLS, certificate checked against ../common/sl_mqtt_ca/mqtt_ca.h
 // #define MQTT_USER "sl-xxxxxx"  // broker username for this device (= DEVICE_ID)
 // #define MQTT_PASS "device-password-from-the-broker"
 
@@ -43,7 +43,14 @@
 
 // N-channel MOSFET switching a DC lamp (see README "DC lamp through a MOSFET"): 1 = wired.
 #define MOSFET_FITTED 0
+
+// SX1262 LoRa module (ESP32-S3 only, see README "LoRa remote control"): 1 = wired.
+#define LORA_FITTED 0
 #endif
+
+// Shared LoRa key, 32 hex characters, the same in ../lora-p2p-test/src/secrets.h. Make one with:
+//   node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
+// #define LORA_KEY "put-32-hex-characters-here"
 
 // Serial monitor: 1 = only "LIGHT ON / OFF" lines (voltage/current hidden).
 // #define SERIAL_LIGHT_ONLY 1

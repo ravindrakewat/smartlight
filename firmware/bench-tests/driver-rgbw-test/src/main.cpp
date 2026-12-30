@@ -68,6 +68,28 @@
 #ifndef RELAY_ACTIVE_LOW
 #define RELAY_ACTIVE_LOW 0
 #endif
+// LoRa SX1262 link (ESP32-S3 only, GPIO 1, 2, 8, 9, 11-14, 21): a remote or bridge board controls
+// the light over 866 MHz with signed packets (see ../lora-p2p-test/README.md). LORA_KEY = the
+// shared 32-hex-character key, the same on both boards; LoRa stays off without a valid one.
+#ifndef LORA_FITTED
+#define LORA_FITTED 0
+#endif
+#ifndef LORA_KEY
+#define LORA_KEY ""
+#endif
+// 1 = LoRa is the only link: no router Wi-Fi and no MQTT on this board. A bridge board
+// (../lora-p2p-test, env bridge_s3) talks to the broker for it, under this DEVICE_ID. Needed so
+// the light and the bridge never connect with the same id. The phone page stays.
+#ifndef LORA_ONLY
+#define LORA_ONLY 0
+#endif
+#if LORA_ONLY && !LORA_FITTED
+#error "LORA_ONLY needs LORA_FITTED 1"
+#endif
+#if LORA_FITTED
+#include "sl_lora_link.h"
+#endif
+
 // 1 = serial shows only the voltage sensor (testing the ZMPT101B); 0 = every log line
 // (Wi-Fi, MQTT, light, radar). Set it in secrets.h to change it.
 #ifndef SERIAL_VOLT_ONLY
@@ -144,6 +166,9 @@ const int MOSFET_PIN = 25;  // ESP32
 #endif
 #if MOSFET_FITTED && CONFIG_IDF_TARGET_ESP32C3
 #error "MOSFET_FITTED is not supported on the ESP32-C3 bench board"
+#endif
+#if LORA_FITTED && !CONFIG_IDF_TARGET_ESP32S3
+#error "LORA_FITTED needs the ESP32-S3 bench wiring (other boards use those pins for sensors)"
 #endif
 #if RELAY_FITTED && CONFIG_IDF_TARGET_ESP32C3
 #error "RELAY_FITTED is not supported on the ESP32-C3 bench board"
@@ -1039,6 +1064,166 @@ void mqttConnect() {
   telemetryAt = millis();
 }
 
+// ---------- LoRa link: remote / bridge control over SX1262 ----------
+#if LORA_FITTED
+// Commands (signed, see sl_lora_link.h): ON | OFF | DIM 0-100 | AUTO | PING |
+//   SET <on 0/1> <dim 0-100> <seconds> (= MQTT set_output; seconds 0 = no timer) |
+//   BOOST <0-100> (= set_config motionBoostPercent) | REBOOT
+// Same effect as MQTT set_output without overrideUntil: the light keeps that state until the next
+// command from any side (phone page, MQTT, LoRa). AUTO = MQTT set_auto. The radar still boosts.
+Preferences loraPrefs;
+uint32_t loraLastCounter = 0;  // highest counter accepted, saved in flash (no replay after reboot)
+String loraLastReply;          // sent again when the remote retries the same counter
+String loraPending;            // reply waiting to go out
+unsigned long loraReplyAt = 0;
+const unsigned long LORA_REPLY_DELAY_MS = 30;  // give the remote time to switch to receive
+
+void setupLora() {
+  if (!sllora::setKey(LORA_KEY)) {
+    Serial.println("LoRa: LORA_KEY secrets.h mein nahi hai ya galat hai (32 hex). LoRa band.");
+    return;
+  }
+  loraPrefs.begin("lora", false);
+  loraLastCounter = loraPrefs.getUInt("ctr", 0);
+  loraPrefs.end();
+  const int state = sllora::begin(sllora::DEFAULT_PINS);
+  if (state != 0) {
+    Serial.printf("LoRa: SX1262 start nahi hua (code %d). Wiring / 3V3 check karo. LoRa band.\n",
+                  state);
+    return;
+  }
+  Serial.printf("LoRa: ready %.1f MHz SF%d, device %s\n", sllora::FREQ_MHZ, sllora::SF, DEVICE_ID);
+}
+
+// Applies one verified command. Returns nullptr when done, or a short error word.
+const char *applyLoraCommand(const char *cmd, long value, long value2, long value3) {
+  if (strcmp(cmd, "PING") == 0) return nullptr;
+  if (strcmp(cmd, "BOOST") == 0) {
+    if (value < 0 || value > 100) return "range";
+    saveMotionBoost(value);
+    apply();
+    return nullptr;
+  }
+  if (strcmp(cmd, "REBOOT") == 0) {
+    rebootPending = true;  // after the reply has gone out
+    rebootAt = millis() + 3000;
+    return nullptr;
+  }
+  if (strcmp(cmd, "SET") == 0) {  // same as MQTT set_output
+    if (value < 0 || value > 1 || value2 < 0 || value2 > 100 || value3 < 0 ||
+        value3 > 7L * 24 * 3600)
+      return "range";
+    blink = false;
+    demo = false;
+    lightOn = value == 1;
+    driverDim = value2;
+    brightness = 100;
+    manualActive = value3 > 0;
+    manualEndMs = millis() + (unsigned long)value3 * 1000UL;
+    apply();
+    reportAt = millis() + 1000;
+    if (!reportAt) reportAt = 1;
+    return nullptr;
+  }
+  if (strcmp(cmd, "AUTO") == 0) {
+    blink = false;
+    demo = false;
+    returnToAuto();
+  } else {
+    if (strcmp(cmd, "ON") == 0) {
+      lightOn = true;
+      if (driverDim == 0) driverDim = 100;
+    } else if (strcmp(cmd, "OFF") == 0) {
+      lightOn = false;  // driverDim is kept for the next ON
+    } else if (strcmp(cmd, "DIM") == 0) {
+      if (value < 0 || value > 100) return "range";
+      lightOn = value > 0;
+      if (value > 0) driverDim = value;  // DIM 0 = OFF, keeps the level for the next ON
+    } else {
+      return "unknown";
+    }
+    blink = false;
+    demo = false;
+    brightness = 100;
+    manualActive = false;  // no timer: stays until the next command
+    apply();
+  }
+  reportAt = millis() + 1000;  // tell the cloud too, if MQTT is connected
+  if (!reportAt) reportAt = 1;
+  return nullptr;
+}
+
+// Reply body: R OK <on> <output %> <V> <A> <W> <PF> <vehicle 0/1> <rssi> <snr> <manual 0/1>
+//   <energy Wh> <uptime s> <firmware>  |  R ERR <reason>
+String loraReplyBody(const char *prefix, const char *error, float rssi, float snr) {
+  String body = String(prefix) + " R ";
+  if (error) return body + "ERR " + error;
+  char values[160];
+  snprintf(values, sizeof(values), "OK %d %d %.1f %.3f %.1f %.3f %d %.0f %.1f %d %.2f %lu %s",
+           lightOn ? 1 : 0, outputDim(), mainsV, currentA, powerW, powerFactor,
+           (motionSeen || motionActive) ? 1 : 0, rssi, snr, manualActive ? 1 : 0, energyWh,
+           millis() / 1000, FW_VERSION);
+  if (LORA_ONLY) motionSeen = false;  // the bridge's telemetry is this board's report
+  return body + values;
+}
+
+void handleLoraPacket(const String &packet, float rssi, float snr) {
+  char proto[4] = "", device[33] = "", cmd[8] = "";
+  unsigned long counter = 0;
+  long value = -1, value2 = -1, value3 = -1;
+  if (sscanf(packet.c_str(), "%3s %32s %lu %7s %ld %ld %ld", proto, device, &counter, cmd, &value,
+             &value2, &value3) < 4)
+    return;
+  if (strcmp(proto, sllora::PROTOCOL) != 0 || strcmp(device, DEVICE_ID) != 0) return;
+  if (strcmp(cmd, "R") == 0) return;  // a reply, not a command
+  String body;
+  if (!sllora::verify(packet, body)) {
+    Serial.printf("LoRa: signature galat, ignore (RSSI %.0f). Key dono boards par same hai?\n",
+                  rssi);
+    return;
+  }
+  if (counter == loraLastCounter && loraLastReply.length()) {  // remote missed our reply
+    Serial.printf("LoRa <- %s %ld (dobara, sirf jawab)\n", cmd, value);
+    loraPending = loraLastReply;
+    loraReplyAt = millis() + LORA_REPLY_DELAY_MS;
+    return;
+  }
+  if (counter <= loraLastCounter) {  // replay, or a remote whose counter was reset
+    Serial.printf("LoRa: purana counter %lu (aakhri %lu), apply nahi kiya\n", counter,
+                  (unsigned long)loraLastCounter);
+    // Signed hint so a genuine remote can jump ahead; a replayed packet gains nothing from it.
+    loraPending = sllora::sign(String(sllora::PROTOCOL) + " " + DEVICE_ID + " " + String(counter) +
+                               " R ERR old " + String(loraLastCounter));
+    loraReplyAt = millis() + LORA_REPLY_DELAY_MS;
+    return;
+  }
+  loraLastCounter = counter;
+  loraPrefs.begin("lora", false);
+  loraPrefs.putUInt("ctr", loraLastCounter);
+  loraPrefs.end();
+
+  Serial.printf("LoRa <- %s%s   (RSSI %.0f dBm, SNR %.1f dB)\n", cmd,
+                value >= 0 ? (" " + String(value)).c_str() : "", rssi, snr);
+  const char *error = applyLoraCommand(cmd, value, value2, value3);
+  const String prefix = String(sllora::PROTOCOL) + " " + DEVICE_ID + " " + String(counter);
+  loraLastReply = sllora::sign(loraReplyBody(prefix.c_str(), error, rssi, snr));
+  loraPending = loraLastReply;
+  loraReplyAt = millis() + LORA_REPLY_DELAY_MS;
+}
+
+void loopLora() {
+  if (!sllora::ready()) return;
+  sllora::poll();
+  if (loraPending.length() && !sllora::sending() && (long)(millis() - loraReplyAt) >= 0) {
+    if (!sllora::startSend(loraPending)) Serial.println("LoRa: jawab nahi bhej paya");
+    loraPending = "";
+  }
+  String packet;
+  float rssi = 0, snr = 0;
+  if (sllora::read(packet, rssi, snr)) handleLoraPacket(packet, rssi, snr);
+}
+#endif
+
 // ---------- Wi-Fi (router) setup from the phone page, saved in flash (NVS) ----------
 Preferences wifiPrefs;
 String wifiSsid;
@@ -1187,6 +1372,7 @@ void loopMqtt() {
     if (mqtt.connected()) sendTelemetry();
   }
   if (rebootPending && (long)(millis() - rebootAt) >= 0) ESP.restart();
+  if (LORA_ONLY) return;  // no router / broker on this board: the bridge reports for it
 
   const bool online = WiFi.status() == WL_CONNECTED;
   if (online != wifiWasOnline) {
@@ -1240,7 +1426,14 @@ void handleStatus() {
   String state = "wait";
   String msg;
   const String ip = WiFi.localIP().toString();
-  if (wifiSsid.isEmpty()) {
+  if (LORA_ONLY) {
+#if LORA_FITTED
+    state = sllora::ready() ? "ok" : "error";
+    msg = sllora::ready() ? "LoRa mode: ye light bridge board ke through dashboard se judi hai "
+                            "(Wi-Fi ki zaroorat nahi)."
+                          : "LoRa module start nahi hua: wiring / 3V3 / antenna check karo.";
+#endif
+  } else if (wifiSsid.isEmpty()) {
     state = "error";
     msg = "Wi-Fi set nahi hai. Neeche apna Wi-Fi chuno, password daalo, Save dabao.";
   } else if (WiFi.status() != WL_CONNECTED) {
@@ -1471,7 +1664,10 @@ void setup() {
     server.send(302, "text/plain", "");
   });
   server.begin();
-  setupMqtt();
+  if (!LORA_ONLY) setupMqtt();
+#if LORA_FITTED
+  setupLora();
+#endif
   blinkAt = millis();
 }
 
@@ -1481,6 +1677,9 @@ void loop() {
   updateStatusLed();
   loopVoltage();  // ~100 ms of sampling once per second
   loopRadar();
+#if LORA_FITTED
+  loopLora();
+#endif
   loopMqtt();
   if (demo && millis() - demoAt >= (unsigned long)DEMO[demoStep].ms) {
     demoStep = (demoStep + 1) % DEMO_LEN;

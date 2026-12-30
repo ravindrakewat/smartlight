@@ -71,7 +71,7 @@ per-board block sits inside `#ifndef BOARD_PROFILE`, so the plain `esp32dev` / `
    and a `DEVICE_ID` that exists on a pole in the production database. The pole page in the
    municipal console shows it ("Controller sl-…"); demo data uses `sl-indore-mc-<pole number>`.
 4. With TLS the board waits for internet time (SNTP) before connecting: certificates have
-   validity dates. Trusted roots: `src/mqtt_ca.h` (DigiCert Global Root G2 and Global Root CA
+   validity dates. Trusted roots: `../common/sl_mqtt_ca/mqtt_ca.h` (DigiCert Global Root G2 and Global Root CA
    for EMQX Cloud, ISRG Root X1 for Let's Encrypt). A broker signed by another CA needs its root added there.
 
 Supported commands: `set_output`, `set_auto`, `set_config`, `reboot`. `set_schedule` and
@@ -157,3 +157,37 @@ to see the boost. Telemetry reports `motionDetected: true` when a vehicle was se
 report, and is sent at once when a vehicle arrives or the boost ends. The phone page shows the
 radar state. Range, direction, speed and sensitivity are set with Hi-Link's HLKRadarTool app over
 Bluetooth ("LD2451_xxxx").
+
+## LoRa remote control (SX1262, optional, ESP32-S3 only)
+
+A second board ([../lora-p2p-test](../lora-p2p-test)) controls this light over 866 MHz LoRa, with
+no gateway and no Wi-Fi needed. Radar, voltage, current, the phone page and MQTT keep working;
+LoRa is one more way in. Packets are signed with a shared key, so other LoRa devices cannot switch
+the light. Wire format and radio settings: [../lora-p2p-test/README.md](../lora-p2p-test/README.md).
+
+| SX1262 (Core1262-868M) | ESP32-S3                |
+| ---------------------- | ----------------------- |
+| 3V3 / GND (all four)   | 3V3 / GND (never 5 V)   |
+| CLK / MOSI / MISO / CS | GPIO 12 / 11 / 13 / 14  |
+| RESET / BUSY / DIO1    | GPIO 21 / 9 / 8         |
+| RXEN / TXEN            | GPIO 2 / 1              |
+| DIO2                   | not connected           |
+| ANT                    | 868 MHz antenna, always |
+
+In `src/secrets.h` set `#define LORA_FITTED 1` and `#define LORA_KEY "<32 hex characters>"` (the
+same key as the remote's `secrets.h`). Boot shows `LoRa: ready 866.0 MHz SF10, device <id>`.
+
+Commands from the remote act like MQTT `set_output` without `overrideUntil`: the light keeps the
+new state until the next command from any side. `AUTO` = `set_auto` (fail-safe ON 100 %). The radar
+still boosts the light, and a LoRa change is also reported over MQTT when the cloud is connected.
+
+### Dashboard over LoRa (`LORA_ONLY`)
+
+With `#define LORA_ONLY 1` this board does not join the router or the broker at all. A bridge
+board (`../lora-p2p-test`, env `bridge_s3`) logs in to the broker **as this light** (same
+`DEVICE_ID` and EMQX password) and forwards dashboard commands over LoRa, so the cloud sees an
+ordinary light. Without `LORA_ONLY` the light and the bridge would keep kicking each other off
+the broker. The phone page still works for calibration.
+
+Extra commands the bridge uses: `SET <on 0/1> <dim> <seconds>` (= `set_output`, `seconds` 0 = no
+timer), `BOOST <0-100>` (= `set_config motionBoostPercent`), `REBOOT`.
