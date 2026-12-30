@@ -59,6 +59,15 @@
 #ifndef MOSFET_FITTED
 #define MOSFET_FITTED 0
 #endif
+// Relay module on the same pin as the MOSFET (GPIO 10 on ESP32-S3, 25 on esp32dev): plain
+// ON/OFF, no PWM, so it never chatters. Dimming only decides ON (above 0 %) or OFF.
+// RELAY_ACTIVE_LOW 1 for modules that switch on when the input is LOW ("low level trigger").
+#ifndef RELAY_FITTED
+#define RELAY_FITTED 0
+#endif
+#ifndef RELAY_ACTIVE_LOW
+#define RELAY_ACTIVE_LOW 0
+#endif
 // 1 = serial shows only the voltage sensor (testing the ZMPT101B); 0 = every log line
 // (Wi-Fi, MQTT, light, radar). Set it in secrets.h to change it.
 #ifndef SERIAL_VOLT_ONLY
@@ -136,6 +145,17 @@ const int MOSFET_PIN = 25;  // ESP32
 #if MOSFET_FITTED && CONFIG_IDF_TARGET_ESP32C3
 #error "MOSFET_FITTED is not supported on the ESP32-C3 bench board"
 #endif
+#if RELAY_FITTED && CONFIG_IDF_TARGET_ESP32C3
+#error "RELAY_FITTED is not supported on the ESP32-C3 bench board"
+#endif
+#if RELAY_FITTED && MOSFET_FITTED
+#error "RELAY_FITTED and MOSFET_FITTED share one pin: set only one of them to 1"
+#endif
+const int RELAY_PIN = MOSFET_PIN;
+
+void writeRelay(bool on) {
+  digitalWrite(RELAY_PIN, (on != (RELAY_ACTIVE_LOW != 0)) ? HIGH : LOW);
+}
 
 const bool DRV_INVERTED = true;  // driver opto ON = light kam
 const bool DRIVER_ONLY = true;   // sirf driver test: true | RGBW board bhi juda: false
@@ -222,6 +242,10 @@ void setupLedc() {
     channel.timer_sel = LEDC_TIMER_1;  // 1 kHz, like the driver
     ledc_channel_config(&channel);
   }
+  if (RELAY_FITTED) {
+    writeRelay(false);  // set the level before the pin drives, so the relay does not blip
+    pinMode(RELAY_PIN, OUTPUT);
+  }
 }
 
 void apply() {
@@ -254,6 +278,7 @@ void apply() {
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_5, MAXD * effDrv / 100);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_5);
   }
+  if (RELAY_FITTED) writeRelay(effDrv > 0);
 
   // Serial: one clear line whenever the light goes ON / OFF or its level changes.
   static int shownDim = -1;
@@ -1421,6 +1446,9 @@ void setup() {
   }
   if (MOSFET_FITTED)
     Serial.printf("MOSFET: GPIO %d, DC lamp lamp ke saath ON/OFF aur dim hoga\n", MOSFET_PIN);
+  if (RELAY_FITTED)
+    Serial.printf("RELAY: GPIO %d, light ON = relay ON (%s trigger), dimming nahi\n", RELAY_PIN,
+                  RELAY_ACTIVE_LOW ? "LOW" : "HIGH");
   if (RADAR_FITTED) {
     pinMode(RADAR_PIN, INPUT_PULLDOWN);  // wire loose = "no vehicle", not a stuck boost
     loadMotionBoost();

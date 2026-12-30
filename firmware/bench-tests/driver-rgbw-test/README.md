@@ -20,6 +20,25 @@ again — no reboot. Anyone who
 knows the hotspot password can change this, so change `test12345` before leaving a board
 somewhere public.
 
+## Board profiles (several boards, no edits between uploads)
+
+Each bench board has its own controller id, broker password and wired sensors. Instead of
+editing `src/secrets.h` before every upload:
+
+1. Copy `boards.example.ini` to `boards.ini` (git-ignored) and fill in each board's EMQX
+   password and its `*_FITTED` flags (1 = wired). Board 4 is an ESP32-S3 (`extends = env:esp32s3`).
+2. In the PlatformIO status bar pick `env:board1` … `env:board4` (or
+   `pio run -e board2 -t upload`) and upload.
+
+Passwords: remember one master password and derive each board's own one (same master + id
+always gives the same password; nothing is stored):
+`node firmware/bench-tests/driver-rgbw-test/tools/device-pass.mjs sl-del-000001 sl-del-000002`.
+Note the "Master check" code it prints; a different code means the master was mistyped.
+
+`src/secrets.h` keeps only what all boards share: Wi-Fi, broker address, `TENANT_ID`. Its
+per-board block sits inside `#ifndef BOARD_PROFILE`, so the plain `esp32dev` / `esp32s3` /
+`esp32c3` envs still work the old way.
+
 ## MQTT (protocol v1, plain MQTT to the dev broker)
 
 1. Copy `src/secrets.example.h` to `src/secrets.h` and set your 2.4 GHz Wi-Fi, the PC's IPv4
@@ -108,6 +127,13 @@ boost from the phone page and the dashboard. Set `#define MOSFET_FITTED 1` in `s
 DC only, never 230 V AC. A 3.3 V gate does not turn a 50N06 fully on: keep the load to about
 1 A, or use a logic-level MOSFET (IRLZ44N, AO3400). A relay, motor or fan needs a 1N4007 across
 the load (stripe to plus). Not on the ESP32-C3 bench board.
+
+**Relay module instead of the MOSFET:** same pin (GPIO 10 on ESP32-S3, 25 on esp32dev), set
+`RELAY_FITTED=1` and `MOSFET_FITTED=0` (board profile or `secrets.h`). The pin is then plain
+ON/OFF, never PWM, so the relay does not chatter: any level above 0 % = ON. Modules marked "low
+level trigger" switch on with LOW: set `RELAY_ACTIVE_LOW=1` (if the console says ON and the
+relay is off, flip this). The relay contacts may switch 230 V only on a module rated for it and
+only with the mains side fully covered.
 
 ## Vehicle radar (HLK-LD2451, optional)
 

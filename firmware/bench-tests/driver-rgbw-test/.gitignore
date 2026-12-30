@@ -2,3 +2,5 @@
 .vscode/
 # Wi-Fi password and broker address: never commit
 src/secrets.h
+# Per-board broker passwords: never commit
+boards.ini

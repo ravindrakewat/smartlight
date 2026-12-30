@@ -26,6 +26,10 @@
 // Topic: sl/v1/<TENANT_ID>/<DEVICE_ID>/...  Must match a controller registered on a pole
 // in the database the worker writes to (local seed: sl-000001; production: see README).
 #define TENANT_ID "indore-mc"
+
+// Per-board values. With board profiles (boards.ini, README "Board profiles") these come
+// from the chosen profile and this block is skipped; otherwise set them here.
+#ifndef BOARD_PROFILE
 #define DEVICE_ID "sl-000003"
 
 // ZMPT101B mains voltage sensor wired to this board (see README "Mains voltage"): 1 = yes.
@@ -39,6 +43,7 @@
 
 // N-channel MOSFET switching a DC lamp (see README "DC lamp through a MOSFET"): 1 = wired.
 #define MOSFET_FITTED 0
+#endif
 
 // Serial monitor: 1 = only "LIGHT ON / OFF" lines (voltage/current hidden).
 // #define SERIAL_LIGHT_ONLY 1
